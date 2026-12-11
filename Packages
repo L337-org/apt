@@ -1,27 +1,4 @@
 Package: send-to-influx
-Version: 6.1
-Architecture: all
-Maintainer: Gavin Lucas
-Depends: debconf (>= 0.5), python3 (>= 3.10), python3 (<< 3.31)
-Recommends: rsyslog, logrotate
-Suggests: mosquitto, mosquitto-clients
-Filename: ./send-to-influx_6.1_all.deb
-Size: 30926750
-MD5sum: 0cc8cb5c8f2928ddf2adfa09b8e59009
-SHA1: af508b26724a21fe037eea95bbf9a8cd1b2b1ab7
-SHA256: 983045cc89561baf400d48efec327e6c37bf526d3a60851afd1ae23709e4e6b7
-Section: utils
-Priority: optional
-Description: Collects data from smart home / energy devices and writes it to InfluxDB
- send-to-influx polls Hue, MyEnergi, Octopus, Open-Meteo, National Grid Carbon
- Intensity, Nuki smart locks (via MQTT) and Speedtest sources and writes the
- results to InfluxDB using the line protocol, for visualisation in Grafana.
- .
- The Nuki source needs an MQTT broker on the local network - mosquitto (and
- mosquitto-clients, for verifying the setup) are suggested rather than
- depended on, since the broker may equally run on a different host.
-
-Package: send-to-influx
 Version: 6.2
 Architecture: all
 Maintainer: Gavin Lucas
@@ -102,6 +79,29 @@ Size: 33568984
 MD5sum: 4046843b2a2b29cefd7509b9d22cfdef
 SHA1: 66eba7b4f86f6b890c4ae43633c6b0271f1c2367
 SHA256: 69bed278564f73aa8b73e7e52e53c757a50242ac3d6b353393986d352a2dea15
+Section: utils
+Priority: optional
+Description: Collects data from smart home / energy devices and writes it to InfluxDB
+ send-to-influx polls Hue, MyEnergi, Octopus, Open-Meteo, National Grid Carbon
+ Intensity, Nuki smart locks (via MQTT) and Speedtest sources and writes the
+ results to InfluxDB using the line protocol, for visualisation in Grafana.
+ .
+ The Nuki source needs an MQTT broker on the local network - mosquitto (and
+ mosquitto-clients, for verifying the setup) are suggested rather than
+ depended on, since the broker may equally run on a different host.
+
+Package: send-to-influx
+Version: 7.2
+Architecture: all
+Maintainer: Gavin Lucas
+Depends: debconf (>= 0.5), python3 (>= 3.11), python3 (<< 3.31)
+Recommends: rsyslog, logrotate
+Suggests: mosquitto, mosquitto-clients
+Filename: ./send-to-influx_7.2_all.deb
+Size: 23656022
+MD5sum: 07db7929ee84458879972992a3c14211
+SHA1: db92e807e59f839ff45fa2cead286107900cf35e
+SHA256: 437bf9a9bc2774334391f7f409af9b572139014e19a93066cea8ed8c8722f841
 Section: utils
 Priority: optional
 Description: Collects data from smart home / energy devices and writes it to InfluxDB
