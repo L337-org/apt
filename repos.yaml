@@ -9,5 +9,5 @@
 # Add an entry only once the project has published a .deb: a repo that yields
 # none makes every run refuse rather than prune, which is intentional.
 repos:
-  - repo: L337-org/send-to-influx
+  - repo: L337-org/johomu
     keep_last_n: 5
