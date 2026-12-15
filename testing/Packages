@@ -1,20 +1,25 @@
-Package: quaffed
-Version: 0.1.0
-Architecture: arm64
-Maintainer: Gavin Lucas <Gavin@L337.org>
-Installed-Size: 4002
-Filename: ./quaffed_0.1.0_arm64.deb
-Size: 1342752
-MD5sum: d5780e0d5d7c27b3fdbbeecb12b77148
-SHA1: 1ea44c814490706a475f3b4c8ff780758d82724e
-SHA256: ba8acadc75e91470c727013243cd83fd1ce183276e283ae78603cecfd0424991
-Section: devel
+Package: johomu
+Version: 8.0.0~rc1
+Architecture: all
+Maintainer: Gavin Lucas
+Depends: debconf (>= 0.5), python3 (>= 3.11), python3 (<< 3.31)
+Recommends: rsyslog, logrotate
+Suggests: mosquitto, mosquitto-clients
+Filename: ./johomu_8.0.0.rc1_all.deb
+Size: 23679838
+MD5sum: 7ff22be9731d227a418b2aaac9518f44
+SHA1: b43d841bee44514af9f6bbbbf84bd01871901be3
+SHA256: 1735a356f8ec52eef475463d31a5fecfbf39c7f3a18dbd66d024624ae1cdc254
+Section: utils
 Priority: optional
-Homepage: https://github.com/L337-org/quaffed
-Description: structural, asserted, atomic edits to source code
- quaff, the QUAntiFied File EDitor, makes mechanical code changes structural
- rather than textual, with declared cardinality and assertions, so that an
- edit either happens exactly as specified or does not happen at all.
+Description: Collects data from smart home / energy devices and writes it to InfluxDB
+ johomu polls Hue, MyEnergi, Octopus, Open-Meteo, National Grid Carbon
+ Intensity, Nuki smart locks (via MQTT) and Speedtest sources and writes the
+ results to InfluxDB using the line protocol, for visualisation in Grafana.
+ .
+ The Nuki source needs an MQTT broker on the local network - mosquitto (and
+ mosquitto-clients, for verifying the setup) are suggested rather than
+ depended on, since the broker may equally run on a different host.
 
 Package: quaffed
 Version: 0.1.0
@@ -33,4 +38,39 @@ Description: structural, asserted, atomic edits to source code
  quaff, the QUAntiFied File EDitor, makes mechanical code changes structural
  rather than textual, with declared cardinality and assertions, so that an
  edit either happens exactly as specified or does not happen at all.
+
+Package: quaffed
+Version: 0.1.0
+Architecture: arm64
+Maintainer: Gavin Lucas <Gavin@L337.org>
+Installed-Size: 4002
+Filename: ./quaffed_0.1.0_arm64.deb
+Size: 1342752
+MD5sum: d5780e0d5d7c27b3fdbbeecb12b77148
+SHA1: 1ea44c814490706a475f3b4c8ff780758d82724e
+SHA256: ba8acadc75e91470c727013243cd83fd1ce183276e283ae78603cecfd0424991
+Section: devel
+Priority: optional
+Homepage: https://github.com/L337-org/quaffed
+Description: structural, asserted, atomic edits to source code
+ quaff, the QUAntiFied File EDitor, makes mechanical code changes structural
+ rather than textual, with declared cardinality and assertions, so that an
+ edit either happens exactly as specified or does not happen at all.
+
+Package: send-to-influx
+Version: 8.0.0~rc1
+Architecture: all
+Maintainer: Gavin Lucas
+Depends: johomu (>= 8.0.0~rc1)
+Filename: ./send-to-influx_8.0.0.rc1_all.deb
+Size: 2252
+MD5sum: 7b7959c313cb9d9666273a22bc0fda09
+SHA1: d41c3b36a794200b118f4b2de3365ce73b397271
+SHA256: 5c838ce6969c51cda25410afc22482fc41cf0f26eaa2025913b282274dbbb61a
+Section: oldlibs
+Priority: optional
+Description: transitional package: send-to-influx is now johomu
+ This package moves an existing installation to johomu, which copies its
+ configuration, credentials and state.  It can be purged once johomu is
+ running; purging it removes what was installed under the old name.
 
