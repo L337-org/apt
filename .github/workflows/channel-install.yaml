@@ -198,7 +198,9 @@ jobs:
                 # false pass, which is worse than a false failure because nobody investigates it.
                 # --print-uris says exactly what apt would fetch, before anything is fetched.
                 uris=$(apt-get install --print-uris -y "$pkg" 2>/dev/null || true)
-                if ! printf %s "$uris" | grep -F "$base" | grep -qF "/${pkg}_"; then
+                # Either repository counts: with both lines, a pre-release older than a final
+                # release, as an rc is once its release is out, resolves to the main one.
+                if ! printf %s "$uris" | grep -F "apt.l337.org" | grep -qF "/${pkg}_"; then
                   echo "::error::$pkg would not be fetched from the channel - apt resolved it" \
                        "somewhere else, so this run would not have exercised the channel." >&2
                   printf %s "$uris" | grep -F "/${pkg}_" >&2 || echo "  (no URI for $pkg at all)" >&2

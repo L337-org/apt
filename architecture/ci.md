@@ -132,7 +132,7 @@ workflow's own jobs carry the bound, and the hygiene check reports that call as 
 ### `.github/workflows/channel-install.yaml` - does the published channel actually install?
 
 Daily (`cron: "17 5 * * *"`, offset from the daily external channel check) and on
-`workflow_dispatch`. Runs the **documented** two-line sources setup inside a
+`workflow_dispatch`. Runs the **documented** sources setup inside a
 `debian:stable-slim` container and installs every package the main repository advertises, then
 adds the documented testing source line and does the same for every package `testing/`
 advertises, which may be none. No secrets,

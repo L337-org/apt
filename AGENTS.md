@@ -23,8 +23,8 @@ releases at the root, pre-releases at `testing/` — the
 application code: scheduled workflows, a small Python/Bash `scripts/` set, a `repos.yaml`
 config listing which org repos contribute packages, and the static files (`templates/`) copied
 into the published branch. It exists so every L337-org project that ships a `.deb` can be
-installed from one `apt` source line, with a second for pre-releases, instead of each project running its own repository
-infrastructure.
+installed from one `apt` source line, with a second for pre-releases, instead of each project
+running its own repository infrastructure.
 
 ## Architecture
 
