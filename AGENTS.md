@@ -31,9 +31,13 @@ running its own repository infrastructure.
 ### Design: single-writer, pull-based aggregation
 
 The aggregator *pulls* `.deb` release assets from other repos rather than having them push here.
-Release assets on public repos are anonymously downloadable, so **no cross-repo credentials exist
-anywhere in this design** — producing projects never authenticate to this repo, and this repo
-pushes only to its own `gh-pages` with its own default `GITHUB_TOKEN`. Onboarding a new project is
+Release assets on public repos are anonymously downloadable, so **no credential that can write here
+exists outside this repository** — producing projects never push to this repo, and this repo
+pushes only to its own `gh-pages` with its own default `GITHUB_TOKEN`.  Their releases start
+`aggregate.yaml` with a token from the `apt-publish` GitHub App that can start a workflow here but
+not push; no workflow here that can be dispatched may take inputs, which
+`scripts/check-dispatch-inputs.sh` enforces.  The README's *Starting a run from a release* covers
+the App, its key rotation and onboarding. Onboarding a new project is
 just: attach a `.deb` to its GitHub Release, then add one entry to `repos.yaml`.
 
 ### `repos.yaml`

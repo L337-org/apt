@@ -1,12 +1,13 @@
 name: Aggregate APT repo
 
 # Single-writer, pull-based aggregator: downloads .deb release assets from the
-# org repos listed in repos.yaml (public releases - no cross-repo credentials),
+# org repos listed in repos.yaml (public releases - no credentials to read them),
 # regenerates and signs the flat-repo indexes, and pushes to this repo's own
 # gh-pages branch, served at https://apt.l337.org/. Full releases go to the
 # root and pre-releases to testing/, each a flat repository with its own index.
 # Producing projects never push here; they just publish GitHub Releases with a
-# .deb asset.
+# .deb asset, and may start this workflow once it is attached, with a token from
+# the apt-publish App that can start a workflow here but not push (README).
 
 on:
   schedule:

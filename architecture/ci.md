@@ -20,9 +20,11 @@ new job name is not a required check.
 
 ### `.github/workflows/aggregate.yaml` - the publishing run
 
-Runs hourly (`cron: "17 * * * *"`) and on `workflow_dispatch`, with `concurrency.group: aggregate`
-(`cancel-in-progress: false`, so a slow run is waited out rather than aborted mid-publish). Steps,
-in order:
+Runs on `workflow_dispatch`, which producing projects' releases send through the `apt-publish`
+App, hourly as a fallback (`cron: "17 * * * *"`), with `concurrency.group: aggregate`
+(`cancel-in-progress: false`, so a slow run is waited out rather than aborted mid-publish; a run
+queued behind it replaces any already pending, which loses nothing, since every run pulls every
+release). Steps, in order:
 
 1. Check out `main` (config + templates) and `gh-pages` (the published tree) side by side.
 2. `scripts/sync-debs.py` fetches missing `.deb`s per `repos.yaml` and prunes ones outside the
@@ -205,3 +207,11 @@ also be a Dependabot secret, or Dependabot's pull requests are not announced.
 **Every `uses:` in `aggregate.yaml` is a 40-hex commit SHA or a local `./` path, and none is from
 `L337-org/github-workflows`,** because it holds both signing keys and a moved tag must not reach
 them.  `scripts/check-aggregate-pins.sh` enforces this in the `action-pins` job.
+
+### No workflow that can be dispatched takes inputs
+
+**No `workflow_dispatch` trigger here declares inputs,** because the `apt-publish` App's token,
+held by producing projects, has `actions: write` here, which can dispatch any workflow with any
+inputs it declares.  `scripts/check-dispatch-inputs.sh` enforces this in the `action-pins` job.  A
+workflow that needs inputs is a design change: the README's claim that a leaked key cannot change
+what is published depends on this.

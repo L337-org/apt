@@ -63,3 +63,9 @@ command line, including its first run, when HEAD holds none of its index yet.
 
 Runs `check-aggregate-pins.sh` over fixture workflows, so the guard is shown to refuse as well as
 pass; the cases are in the script.  Run by the `action-pins` premerge job.
+
+### `scripts/test-check-dispatch-inputs.sh`
+
+Runs `check-dispatch-inputs.sh` over fixture workflows and this repository's own, so the guard is
+shown to refuse as well as pass; the cases are in the script.  Run by the `action-pins` premerge
+job.

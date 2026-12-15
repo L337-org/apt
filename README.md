@@ -6,13 +6,14 @@ branch, via GitHub Pages with a custom domain): full releases at the root, and p
 
 ## Design: single-writer, pull-based aggregation
 
-`.github/workflows/aggregate.yaml` runs hourly (and on demand via *Run workflow*). Each run:
+`.github/workflows/aggregate.yaml` runs when a producing project's release starts it, hourly as a
+fallback, and on demand via *Run workflow*. Each run:
 
 1. Reads `repos.yaml` and, for each listed project, takes the newest `keep_last_n` full releases
    and the newest `keep_last_n_testing` releases marked pre-release that carry a `.deb` asset. Release assets on public repos are anonymously
-   downloadable, so **no cross-repo credentials exist anywhere in this design** - producing
-   projects never push here, and this workflow pushes only to its own `gh-pages` with its own
-   `GITHUB_TOKEN`.
+   downloadable, so **no credential that can write here exists outside this repository** -
+   producing projects never push here, and this workflow pushes only to its own `gh-pages` with
+   its own `GITHUB_TOKEN`.  The one credential they hold can only start this workflow (below).
 2. Downloads missing `.deb`s, full releases to the root and pre-releases to `testing/`, prunes
    ones that fell out of their window, and copies in the static files from `templates/` (`CNAME`,
    `index.html`, `README.md`, the public keyrings).
@@ -33,12 +34,37 @@ own repository rather than here, since upgrading exercises that package's mainta
 A failed scheduled run of either workflow, or a failed run of the checks or the code review on a
 push to `main` or a pull request, is posted to Slack by `.github/workflows/report-failures.yaml`.
 
+## Starting a run from a release
+
+A producing project's release starts `aggregate.yaml` once its packages are attached, through the
+dispatch inputs of the shared `release-attach` action, whose README describes them.  Without it,
+a release waits for the hourly schedule, which GitHub runs late or skips under load.
+
+- **The credential is the `apt-publish` GitHub App**, owned by the organisation and administered
+  by its owners.  It must stay installed on this repository only, with the single repository
+  permission *Actions: read and write*, and no events.  Its ID and private key are the
+  organisation secrets `APT_PUBLISH_APP_ID` and `APT_PUBLISH_PRIVATE_KEY`, shared only with the
+  repositories that use them.
+- **It cannot publish.**  Each release mints a token for this repository alone with
+  `actions: write` alone.  That can start, cancel or disable this repository's workflows and
+  delete their runs, but not push, so what is published is still decided here.  It can also
+  dispatch any workflow here with any inputs it declares, so none may declare any:
+  `scripts/check-dispatch-inputs.sh` fails the premerge checks if one does.  A leaked key can
+  stop publishing, by disabling or cancelling the aggregator, but not change what it publishes.
+- **Rotating the key**: in the App's settings, generate a new private key, replace the
+  `APT_PUBLISH_PRIVATE_KEY` secret's value with it, and delete the old key.
+- **If a release's start fails**, its packages are already attached: press *Run workflow* here,
+  or let the schedule pick it up.
+
 ## Onboarding a new project
 
 1. Make the project's release workflow attach its `.deb` to the GitHub Release.  A release marked
    pre-release goes to `testing/`, and any other to the main repository.
 2. Add one entry to `repos.yaml` here, once the project has published a `.deb`, either kind.
-3. Its packages appear within the hour (or press *Run workflow*): full releases at
+3. To have its releases start the aggregator, share the two `APT_PUBLISH_*` organisation secrets
+   with it and pass the dispatch inputs to `release-attach` in its release workflow.  Without
+   that, its releases wait for the hourly schedule.
+4. Its packages appear once a run has happened (or press *Run workflow*): full releases at
    `https://apt.l337.org/`, and pre-releases at `https://apt.l337.org/testing/`.
 
 Users need only one sources entry for every L337-org full release, and a second, below, for

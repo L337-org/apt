@@ -142,6 +142,14 @@ jobs:
       - name: That check refuses what it should
         run: scripts/test-check-aggregate-pins.sh
 
+      # Not a pin rule, but the same kind of guard: the apt-publish App's token can dispatch any
+      # workflow here with any inputs it declares, so none may declare any.
+      - name: No workflow that can be dispatched takes inputs
+        run: scripts/check-dispatch-inputs.sh
+
+      - name: That check refuses what it should
+        run: scripts/test-check-dispatch-inputs.sh
+
 
   change-detection:
     name: Change detection behaves
