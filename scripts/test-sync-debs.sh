@@ -30,8 +30,14 @@ mkdir -p "$STUBS"
 # word FAIL makes the stub exit non-zero with a message on stderr, standing in for an API error.
 cat > "$STUBS/gh" <<'STUB'
 #!/usr/bin/env bash
-# Invoked as: gh api repos/<owner>/<name>/releases?per_page=100
-path=$2
+# Invoked as: gh api --paginate --slurp repos/<owner>/<name>/releases?per_page=100
+for arg in "$@"; do
+    case $arg in repos/*) path=$arg ;; esac
+done
+if [ "$*" != "api --paginate --slurp $path" ]; then
+    echo "stub gh: unexpected arguments: $*" >&2
+    exit 5
+fi
 repo=${path#repos/}
 repo=${repo%%/releases*}
 fixture="$FIXTURES/${repo//\//_}.json"
@@ -43,7 +49,13 @@ if grep -q FAIL "$fixture"; then
     echo "HTTP 503: upstream is having a bad day (fixture-driven failure)" >&2
     exit 1
 fi
-cat "$fixture"
+# A fixture holds one page of releases, or several pages already wrapped as --slurp gives them,
+# marked by a first line reading PAGES.
+if [ "$(head -1 "$fixture")" = PAGES ]; then
+    tail -n +2 "$fixture"
+else
+    printf '['; cat "$fixture"; printf ']'
+fi
 STUB
 chmod +x "$STUBS/gh"
 
@@ -485,6 +497,36 @@ release_with_deb common 1.0 "$d/payload.deb" true > "$d/fixtures/org_beta.json"
 run_sync "$d"
 expect_status "two repos claim one name in testing" 1
 expect_output "  refusal names the testing directory" 'published by both org/alpha and org/beta - the testing directory'
+
+# 13b. Releases beyond the first page count. More than a page of pre-releases since the last full
+#      release must not leave the main window empty, which the guard would not catch, because
+#      the testing window keeps the repo from counting as empty.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n' > "$d/repos.yaml"
+python3 - "$d" <<'PY' > "$d/fixtures/org_alpha.json"
+import json, sys
+url = f"file://{sys.argv[1]}/payload.deb"
+def release(version, pre):
+    return {"prerelease": pre, "assets": [{"name": f"alpha_{version}_all.deb", "browser_download_url": url}]}
+first = [release(f"2.0~rc{n}", True) for n in range(100, 0, -1)]
+second = [release("1.0", False)]
+print("PAGES")
+print(json.dumps([first, second]))
+PY
+: > "$d/dest/alpha_1.0_all.deb"
+run_sync "$d"
+expect_status "a full release on the second page" 0
+expect_output "  counted from every page" 'returned 101 release\(s\); with \.deb assets, 1 full release\(s\) selected for main and 3'
+[ -f "$d/dest/alpha_1.0_all.deb" ] && ok=true || ok=false
+expect_true "  the full release was not pruned" "$ok"
+
+# 13c. A reply that is not a list of pages is refused, not read as releases.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n' > "$d/repos.yaml"
+printf 'PAGES\n{"message":"odd"}\n' > "$d/fixtures/org_alpha.json"
+run_sync "$d"
+expect_status "releases in an unexpected shape" 1
+expect_output "  says so, naming the repo" "org/alpha's releases in an unexpected shape"
 
 # 14. The testing directory must be named, must exist, and must not be the main directory:
 #     pruning deletes from it, and one directory for both would have each sync prune the other.

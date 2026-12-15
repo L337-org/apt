@@ -162,7 +162,7 @@ def releases_for(repo):
         repo (str): The owner/name of the repo to query.
 
     Returns:
-        list: The parsed releases, newest first.
+        list: The parsed releases, newest first, from every page.
     """
     # Resolved by lookup rather than relying on PATH order: gh's location differs per runner
     # image and per install method (SU.6.3). The timeout is explicit because a call without one
@@ -170,8 +170,12 @@ def releases_for(repo):
     gh = shutil.which("gh")
     if not gh:
         sys.exit("gh is not on PATH, so releases cannot be listed")
+    # Every page, not the first 100: each directory's window searches the same list, so a run of
+    # more than a page of pre-releases since the last full release would leave the main window
+    # empty while the testing one kept the repo from counting as empty, and the guard would let
+    # every full release be pruned. --slurp wraps the pages in one JSON array.
     result = subprocess.run(  # noqa: S603 - fixed argument list, no shell, repo comes from repos.yaml
-        [gh, "api", f"repos/{repo}/releases?per_page=100"],
+        [gh, "api", "--paginate", "--slurp", f"repos/{repo}/releases?per_page=100"],
         capture_output=True,
         text=True,
         check=False,
@@ -183,9 +187,12 @@ def releases_for(repo):
             f"{result.stderr.strip() or '(gh wrote nothing to stderr)'}"
         )
     try:
-        return json.loads(result.stdout)
+        pages = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
         sys.exit(f"gh api returned unparseable JSON for {repo}: {exc}")
+    if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+        sys.exit(f"gh api returned {repo}'s releases in an unexpected shape: not a list of pages")
+    return [release for page in pages for release in page]
 
 
 def select_wanted(config):
@@ -193,9 +200,9 @@ def select_wanted(config):
 
     A release goes to the testing directory when GitHub marks it pre-release, and to the main
     directory otherwise; each has its own window, so a run of pre-releases never pushes the
-    full releases out of the main directory, or the reverse. The flag is the only thing read:
-    a project marks its pre-releases, and its release workflow refuses a stage-tagged one that
-    is not marked.
+    full releases out of the main directory, or the reverse. The flag is the only thing read, so
+    a release its project did not mark pre-release goes to the main directory whatever its tag
+    says.
 
     Reports the release count alongside the selected counts, because three very different
     situations otherwise produce the same output: an API returning nothing (an upstream fault,

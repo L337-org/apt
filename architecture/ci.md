@@ -38,7 +38,7 @@ in order:
    comparing each directory's index by the same rules; if not, the
    job stops here with no commit (hourly runs between releases are no-ops).
 6. Only when something changed: import `APT_GPG_PRIVATE_KEY` into its own GnuPG homedir and sign
-   both `Release` files -> `Release.gpg`/`InRelease`, whichever changed (the index was already generated in step 4 - re-generating
+   both `Release` files -> `Release.gpg`/`InRelease`, since both are regenerated with a new `Date:` (the index was already generated in step 4 - re-generating
    here would re-stamp a new `Date:` after detection had already settled, defeating the point).
 7. Import `CI_COMMIT_SIGNING_KEY` into a **second, separate** GnuPG homedir, then commit and push
    to `gh-pages` signed with it. The `gh-pages` branch ruleset requires verified commit signatures,
@@ -133,7 +133,9 @@ workflow's own jobs carry the bound, and the hygiene check reports that call as 
 
 Daily (`cron: "17 5 * * *"`, offset from the daily external channel check) and on
 `workflow_dispatch`. Runs the **documented** two-line sources setup inside a
-`debian:stable-slim` container and installs every package the channel advertises. No secrets,
+`debian:stable-slim` container and installs every package the main repository advertises, then
+adds the documented testing source line and does the same for every package `testing/`
+advertises, which may be none. No secrets,
 `permissions: contents: read` - it only reads a public channel.
 
 It exists because everything else that watches the channel *inspects* it: the daily external
@@ -157,9 +159,9 @@ Three deliberate decisions, recorded so they are not re-litigated:
   overlooked.
 
 Two known limitations: the setup commands duplicate the two lines in `README.md` and can drift
-from them; and the package list is fetched from the published index over HTTPS rather than read
-back out of apt's own lists, so it covers future producers automatically but says nothing about a
-producer whose packages never reached the index at all.
+from them; and the package lists are fetched from the published indexes over HTTPS rather than
+read back out of apt's own lists, so they cover future producers automatically, in either
+repository, but say nothing about a producer whose packages never reached an index at all.
 
 Both fetches from the channel, the signing key and the index, go through one helper that uses
 curl's own retry (`--retry 2 --retry-connrefused`). Do not change it to `--retry-all-errors`: that

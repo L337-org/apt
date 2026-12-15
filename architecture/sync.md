@@ -6,10 +6,13 @@ Deep detail behind the summaries in [../AGENTS.md](../AGENTS.md). Read this befo
 ### `scripts/sync-debs.py`
 
 **Two directories.**  A release GitHub marks pre-release goes to `--testing-dest` (`testing/`) and
-any other to `--dest` (the root), each with its own window, `keep_last_n_testing` (default 3) and
-`keep_last_n` (default 5), so a run of release candidates never pushes full releases out of the
-main repository.  The flag is the only thing read: producing projects' release workflows refuse a
-stage-tagged release that is not marked.  Both directories must be named and exist, and must
+any other to `--dest` (the root), each with its own window, `keep_last_n_testing` and
+`keep_last_n` (defaults in `DEFAULT_KEEP_LAST_N_TESTING` and `DEFAULT_KEEP_LAST_N`), so a run of
+release candidates never pushes full releases out of the main repository.  The flag is the only
+thing read: a release its project did not mark pre-release goes to the main repository, whatever
+its tag says.  Every page of releases is read, since both windows search the same list: with only
+the first page, more than a page of pre-releases since the last full release would empty the main
+window while the testing one kept the guard from firing.  Both directories must be named and exist, and must
 differ, because each is pruned.  Collisions are refused per directory, since each is flat on its
 own.
 

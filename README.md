@@ -24,7 +24,8 @@ branch, via GitHub Pages with a custom domain): full releases at the root, and p
 ## How we know the channel works
 
 `.github/workflows/channel-install.yaml` runs daily and installs from the published channel in a
-clean Debian container, using exactly the two commands documented below. It checks that the
+clean Debian container, using exactly the commands documented below: every package in the main
+repository, then every package in `testing/` once its source line is added. It checks that the
 version apt actually installs is the version the index advertised, which is what would catch the
 channel serving something other than what it claims. Upgrade testing lives with each package's
 own repository rather than here, since upgrading exercises that package's maintainer scripts.
@@ -37,9 +38,11 @@ push to `main` or a pull request, is posted to Slack by `.github/workflows/repor
 1. Make the project's release workflow attach its `.deb` to the GitHub Release.  A release marked
    pre-release goes to `testing/`, and any other to the main repository.
 2. Add one entry to `repos.yaml` here, once the project has published a `.deb`, either kind.
-3. Its packages appear at `https://apt.l337.org/` within the hour (or press *Run workflow*).
+3. Its packages appear within the hour (or press *Run workflow*): full releases at
+   `https://apt.l337.org/`, and pre-releases at `https://apt.l337.org/testing/`.
 
-Users need only one sources entry for every L337-org package:
+Users need only one sources entry for every L337-org full release, and a second, below, for
+pre-releases:
 
     curl -fsSL https://apt.l337.org/l337-apt.gpg | sudo tee /usr/share/keyrings/l337-apt.gpg >/dev/null
     echo "deb [signed-by=/usr/share/keyrings/l337-apt.gpg] https://apt.l337.org/ ./" | sudo tee /etc/apt/sources.list.d/l337-apt.list
@@ -67,8 +70,8 @@ above:
   only Debian's own.  The testing repository's `Release` carries `Suite: testing` and
   `Label: L337 testing`, which an `Origins-Pattern` or an apt pin can match; the main one carries
   neither.
-- `testing/` keeps the newest three pre-releases of each project, unless `repos.yaml` sets
-  `keep_last_n_testing`.
+- `testing/` keeps the newest few pre-releases of each project: `keep_last_n_testing` in
+  `repos.yaml`, or the default in `scripts/sync-debs.py`.
 
 ## Keys
 

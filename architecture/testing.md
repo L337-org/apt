@@ -57,8 +57,7 @@ to catch). The Release cases pair up deliberately - `Date:`-only and `Packages.g
 be ignored, a real checksum entry changing and a self-entry disappearing must publish - so each of
 the two filters in `release_signal()` has a test that fails if it's dropped **and** a test that
 fails if it's widened. The testing cases repeat the rules for a second index directory named on the
-command line, including its first run, when HEAD holds none of its index yet. Verified by mutation: removing the Release comparison fails exactly the two
-"must publish" cases, and dropping the `Packages.gz` filter fails exactly the `Packages.gz` one.
+command line, including its first run, when HEAD holds none of its index yet.
 
 ### `scripts/test-check-aggregate-pins.sh`
 

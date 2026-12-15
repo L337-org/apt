@@ -123,7 +123,8 @@ run_build() {
     shift 2
     rm -f "${LOG_DIR:?}"/*
     set +e
-    ( cd "$dir" && MODE=$mode LOG_DIR=$LOG_DIR PATH="$STUBS:$PATH" bash "$BUILD" "$@" ) > "$OUT" 2>&1
+    # umask 077, so the mode assertion below shows the script's own chmod rather than a default.
+    ( cd "$dir" && umask 077 && MODE=$mode LOG_DIR=$LOG_DIR PATH="$STUBS:$PATH" bash "$BUILD" "$@" ) > "$OUT" 2>&1
     RUN_STATUS=$?
     set -e
 }

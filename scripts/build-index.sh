@@ -88,10 +88,13 @@ release_options=()
 if [ -n "$suite" ]; then
     release_options=(-o "APT::FTPArchive::Release::Suite=$suite" -o "APT::FTPArchive::Release::Label=$label")
 fi
-(cd "$index" && apt-ftparchive "${release_options[@]}" release .) > "$work/Release"
+# The ${...+...} form, because bash before 4.4, as macOS ships, treats an empty array as unbound
+# under set -u, and the test suites run there.
+(cd "$index" && apt-ftparchive ${release_options[@]+"${release_options[@]}"} release .) > "$work/Release"
 mv "$work/Release" Release
-# mktemp creates the file 0600 and mv preserves that. Only the executable bit reaches git, so
-# this does not change what gets published, but the served tree should not depend on that.
+# The redirection above creates the file with the caller's umask, which may be 0077, and mv
+# preserves it. Only the executable bit reaches git, so this does not change what gets
+# published, but the served tree should not depend on that.
 chmod 644 Release
 
 # Release is NOT reproducible: apt-ftparchive stamps a Date: field into it, so it differs
