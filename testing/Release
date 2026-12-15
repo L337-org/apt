@@ -1,0 +1,15 @@
+Date: Tue, 15 Dec 2026 20:46:17 +0000
+Label: L337 testing
+Suite: testing
+MD5Sum:
+ d9ccae1d1caf6823dae666c084bbd571             1380 Packages
+ afc3e6b21d46093c51953c4f7b15f86d              614 Packages.gz
+SHA1:
+ 030cea36a91ea9eea0754c4a585ebd016eb11bbf             1380 Packages
+ 809073713b83fc396ff71c003bd386f4c19dc407              614 Packages.gz
+SHA256:
+ e889ec6c9fba03df25d731f7db69db5a7b9f62683e4d2e006478f1f291881c52             1380 Packages
+ cb742e6edf00db4d58c8221b3f36a85f00163894b221dc2f9e29aef1be2273b8              614 Packages.gz
+SHA512:
+ 982ad88c2323fa07c1c98c0aa5caa9055e3d8123d2ec80ba380c50310613b0793a5079c36a23be362676bacc1a3c20427ed54ecd7e9f23f0113b73660ad63f10             1380 Packages
+ 4d8a55071774e6da12027bf2cf869f36bd9b5b8bcbfd3e7405a8868c7d786688ac8cf4284b713d3ffafc65f35ec8cba92961a0e1456d6d28b67a95f152bd871a              614 Packages.gz
