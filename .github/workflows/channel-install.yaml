@@ -105,108 +105,127 @@ jobs:
             echo "deb [signed-by=/usr/share/keyrings/l337-apt.gpg] https://apt.l337.org/ ./" \
                 > /etc/apt/sources.list.d/l337-apt.list
 
-            # Fetching InRelease and Packages here is the real test of the index: apt verifies
-            # the signature against the keyring and checks Packages against the hashes in
-            # Release, so a bad signature or a wrong hash fails at this line rather than being
-            # reasoned about.
-            #
-            # A clean exit alone proves too little, because apt reports some unusable-repository
-            # conditions as a warning while still exiting zero. So W:/E: lines are treated as
-            # failures - and only those, rather than any stderr output at all, since unrelated
-            # benign chatter on stderr would otherwise fail this job every night for no reason.
-            # Any W:/E: is fatal, including one from Debian own repositories: a clean container
-            # doing one update should produce none, so an unexpected warning is worth stopping
-            # for. But the message must not claim the channel is at fault when the line came from
-            # somewhere else - a nightly job that misattributes its own findings sends whoever
-            # reads it to the wrong repository.
-            apt-get update 2>/tmp/update.err || { cat /tmp/update.err >&2; exit 1; }
-            if grep -qE "^(W|E):" /tmp/update.err; then
-              if grep -qE "^(W|E):.*apt\.l337\.org" /tmp/update.err; then
-                echo "::error::apt-get update reported problems against the channel:" >&2
-              else
-                echo "::error::apt-get update reported warnings or errors, none of them naming" \
-                     "the channel - failing anyway, because a clean container should report none:" >&2
+            # Run once for the main repository, on the documented setup alone, then again with
+            # the testing repository added, as a tester adds it. $1 is the repository URL, $2
+            # its name for messages. The testing repository may be empty, when no project has a
+            # pre-release, so only the main one must advertise something.
+            check_repository() {
+              local base=$1 name=$2
+              # Fetching InRelease and Packages here is the real test of the index: apt verifies
+              # the signature against the keyring and checks Packages against the hashes in
+              # Release, so a bad signature or a wrong hash fails at this line rather than being
+              # reasoned about.
+              #
+              # A clean exit alone proves too little, because apt reports some unusable-repository
+              # conditions as a warning while still exiting zero. So W:/E: lines are treated as
+              # failures - and only those, rather than any stderr output at all, since unrelated
+              # benign chatter on stderr would otherwise fail this job every night for no reason.
+              # Any W:/E: is fatal, including one from Debian own repositories: a clean container
+              # doing one update should produce none, so an unexpected warning is worth stopping
+              # for. But the message must not claim the channel is at fault when the line came from
+              # somewhere else - a nightly job that misattributes its own findings sends whoever
+              # reads it to the wrong repository.
+              apt-get update 2>/tmp/update.err || { cat /tmp/update.err >&2; exit 1; }
+              if grep -qE "^(W|E):" /tmp/update.err; then
+                if grep -qE "^(W|E):.*apt\.l337\.org" /tmp/update.err; then
+                  echo "::error::apt-get update reported problems against the channel:" >&2
+                else
+                  echo "::error::apt-get update reported warnings or errors, none of them naming" \
+                       "the channel - failing anyway, because a clean container should report none:" >&2
+                fi
+                cat /tmp/update.err >&2
+                exit 1
               fi
-              cat /tmp/update.err >&2
-              exit 1
-            fi
-            [ -s /tmp/update.err ] && cat /tmp/update.err >&2 || true
+              [ -s /tmp/update.err ] && cat /tmp/update.err >&2 || true
 
-            # Take the package list from the channel index over HTTP, so every producing project
-            # added to repos.yaml in future is covered without a second place to update here.
-            #
-            # Deliberately NOT read out of /var/lib/apt/lists. apt promises no storage format
-            # for its lists, and in this very image it does not use the obvious one: Debian
-            # container images ship /etc/apt/apt.conf.d/docker-gzip-indexes setting
-            # Acquire::GzipIndexes "true", so the stored file is Packages.lz4, and a glob for the
-            # uncompressed name matches nothing - failing the job while blaming the channel for a
-            # bug in the checker. `apt-get indextargets` filtered on "Site:" was tried as the
-            # replacement and returns nothing in this image either, so the apt-internal route was
-            # abandoned for the source of truth. Both were verified in a container rather than
-            # reasoned about.
-            #
-            # Nothing is lost by not reading the copy apt keeps: the apt-get update above already
-            # proved apt fetched and verified this index, and the apt-cache policy check below
-            # fails for any package apt did not take from it.
+              # Take the package list from the channel index over HTTP, so every producing project
+              # added to repos.yaml in future is covered without a second place to update here.
+              #
+              # Deliberately NOT read out of /var/lib/apt/lists. apt promises no storage format
+              # for its lists, and in this very image it does not use the obvious one: Debian
+              # container images ship /etc/apt/apt.conf.d/docker-gzip-indexes setting
+              # Acquire::GzipIndexes "true", so the stored file is Packages.lz4, and a glob for the
+              # uncompressed name matches nothing - failing the job while blaming the channel for a
+              # bug in the checker. `apt-get indextargets` filtered on "Site:" was tried as the
+              # replacement and returns nothing in this image either, so the apt-internal route was
+              # abandoned for the source of truth. Both were verified in a container rather than
+              # reasoned about.
+              #
+              # Nothing is lost by not reading the copy apt keeps: the apt-get update above already
+              # proved apt fetched and verified this index, and the apt-cache policy check below
+              # fails for any package apt did not take from it.
 
-            # Fetched to a file and parsed from the file: bash discards the exit status of a
-            # process substitution and neither `-e` nor `pipefail` reaches inside one, so
-            # `mapfile < <(curl ...)` reported a failed fetch as a channel with no packages.
-            index_status=0
-            fetch_from_channel https://apt.l337.org/Packages /tmp/Packages || index_status=$?
-            if [ "$index_status" -ne 0 ]; then
-              echo "::error::Could not fetch the channel index from" \
-                   "https://apt.l337.org/Packages - curl" \
-                   "exited $index_status; read the curl message above before concluding." \
-                   "An HTTP error means the index may be missing or mis-published; a" \
-                   "connection or timeout failure means the channel was not reached and says" \
-                   "nothing about what it holds. Neither is the empty-channel error below." >&2
-              exit 1
-            fi
-
-            mapfile -t packages < <(awk "/^Package: /{print \$2}" /tmp/Packages | sort -u)
-            if [ "${#packages[@]}" -eq 0 ]; then
-              echo "::error::The channel index was fetched successfully but advertises no" \
-                   "packages at all." >&2
-              exit 1
-            fi
-            echo "Channel advertises ${#packages[@]} package(s): ${packages[*]}"
-
-            for pkg in "${packages[@]}"; do
-              echo "--- $pkg"
-              apt-cache policy "$pkg"
-
-              candidate=$(apt-cache policy "$pkg" | awk "/Candidate:/{print \$2}")
-              if [ -z "$candidate" ] || [ "$candidate" = "(none)" ]; then
-                echo "::error::$pkg is advertised by the channel but has no installable candidate." >&2
+              # Fetched to a file and parsed from the file: bash discards the exit status of a
+              # process substitution and neither `-e` nor `pipefail` reaches inside one, so
+              # `mapfile < <(curl ...)` reported a failed fetch as a channel with no packages.
+              index_status=0
+              fetch_from_channel "${base}Packages" /tmp/Packages || index_status=$?
+              if [ "$index_status" -ne 0 ]; then
+                echo "::error::Could not fetch the index of $name from" \
+                     "${base}Packages - curl" \
+                     "exited $index_status; read the curl message above before concluding." \
+                     "An HTTP error means the index may be missing or mis-published; a" \
+                     "connection or timeout failure means the channel was not reached and says" \
+                     "nothing about what it holds. Neither is the empty-channel error below." >&2
                 exit 1
               fi
 
-              # Having a candidate is not enough: it must be OUR candidate. If a package name
-              # collides with one in Debian, or pinning changes, apt could satisfy the install
-              # from elsewhere and this job would pass while never touching the channel - a
-              # false pass, which is worse than a false failure because nobody investigates it.
-              # --print-uris says exactly what apt would fetch, before anything is fetched.
-              uris=$(apt-get install --print-uris -y "$pkg" 2>/dev/null || true)
-              if ! printf %s "$uris" | grep -F "apt.l337.org" | grep -qF "/${pkg}_"; then
-                echo "::error::$pkg would not be fetched from the channel - apt resolved it" \
-                     "somewhere else, so this run would not have exercised the channel." >&2
-                printf %s "$uris" | grep -F "/${pkg}_" >&2 || echo "  (no URI for $pkg at all)" >&2
+              mapfile -t packages < <(awk "/^Package: /{print \$2}" /tmp/Packages | sort -u)
+              if [ "${#packages[@]}" -eq 0 ]; then
+                if [ "$base" = https://apt.l337.org/testing/ ]; then
+                  echo "The testing repository advertises no packages, so there is nothing to install from it."
+                  return 0
+                fi
+                echo "::error::The index of $name was fetched successfully but advertises no" \
+                     "packages at all." >&2
                 exit 1
               fi
+              echo "$name advertises ${#packages[@]} package(s): ${packages[*]}"
 
-              apt-get install -y -qq "$pkg" >/dev/null
+              for pkg in "${packages[@]}"; do
+                echo "--- $pkg"
+                apt-cache policy "$pkg"
 
-              # The installed version must be the one the channel advertised. This is the check
-              # that catches a channel serving something other than what its index claims -
-              # the class of problem no amount of index inspection can rule out.
-              installed=$(dpkg-query -W -f "\${Version}" "$pkg")
-              if [ "$installed" != "$candidate" ]; then
-                echo "::error::$pkg: channel advertised $candidate, installed $installed." >&2
-                exit 1
-              fi
-              echo "$pkg $installed installed and matches the advertised candidate"
-            done
+                candidate=$(apt-cache policy "$pkg" | awk "/Candidate:/{print \$2}")
+                if [ -z "$candidate" ] || [ "$candidate" = "(none)" ]; then
+                  echo "::error::$pkg is advertised by the channel but has no installable candidate." >&2
+                  exit 1
+                fi
+
+                # Having a candidate is not enough: it must be OUR candidate. If a package name
+                # collides with one in Debian, or pinning changes, apt could satisfy the install
+                # from elsewhere and this job would pass while never touching the channel - a
+                # false pass, which is worse than a false failure because nobody investigates it.
+                # --print-uris says exactly what apt would fetch, before anything is fetched.
+                uris=$(apt-get install --print-uris -y "$pkg" 2>/dev/null || true)
+                # Either repository counts: with both lines, a pre-release older than a final
+                # release, as an rc is once its release is out, resolves to the main one.
+                if ! printf %s "$uris" | grep -F "apt.l337.org" | grep -qF "/${pkg}_"; then
+                  echo "::error::$pkg would not be fetched from the channel - apt resolved it" \
+                       "somewhere else, so this run would not have exercised the channel." >&2
+                  printf %s "$uris" | grep -F "/${pkg}_" >&2 || echo "  (no URI for $pkg at all)" >&2
+                  exit 1
+                fi
+
+                apt-get install -y -qq "$pkg" >/dev/null
+
+                # The installed version must be the one the channel advertised. This is the check
+                # that catches a channel serving something other than what its index claims -
+                # the class of problem no amount of index inspection can rule out.
+                installed=$(dpkg-query -W -f "\${Version}" "$pkg")
+                if [ "$installed" != "$candidate" ]; then
+                  echo "::error::$pkg: channel advertised $candidate, installed $installed." >&2
+                  exit 1
+                fi
+                echo "$pkg $installed installed and matches the advertised candidate"
+              done
+            }
+
+            check_repository https://apt.l337.org/ "the main repository"
+
+            echo "deb [signed-by=/usr/share/keyrings/l337-apt.gpg] https://apt.l337.org/testing/ ./" \
+                > /etc/apt/sources.list.d/l337-apt-testing.list
+            check_repository https://apt.l337.org/testing/ "the testing repository"
           '
 
   # A hang that rides out `timeout-minutes` reports `conclusion: cancelled`, not

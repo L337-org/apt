@@ -5,6 +5,17 @@ Deep detail behind the summaries in [../AGENTS.md](../AGENTS.md). Read this befo
 
 ### `scripts/sync-debs.py`
 
+**Two directories.**  A release GitHub marks pre-release goes to `--testing-dest` (`testing/`) and
+any other to `--dest` (the root), each with its own window, `keep_last_n_testing` and
+`keep_last_n` (defaults in `DEFAULT_KEEP_LAST_N_TESTING` and `DEFAULT_KEEP_LAST_N`), so a run of
+release candidates never pushes full releases out of the main repository.  The flag is the only
+thing read: a release its project did not mark pre-release goes to the main repository, whatever
+its tag says.  Every page of releases is read, since both windows search the same list: with only
+the first page, more than a page of pre-releases since the last full release would empty the main
+window while the testing one kept the guard from firing.  Both directories must be named and exist, and must
+differ, because each is pruned.  Collisions are refused per directory, since each is flat on its
+own.
+
 Shared by both workflows (imported/run the same way by the publishing job and the premerge dry
 run) so the dry run can't test a copy that drifts from what actually publishes. `select_wanted()`
 reads `repos.yaml` and, per repo, takes the newest `keep_last_n` releases carrying a `.deb` via
@@ -21,6 +32,11 @@ pruned and pushed as a normal publish**. Not hypothetical - during a GitHub inci
 list endpoint returned `200` with an empty array intermittently (roughly one call in eight
 succeeded), so a single unlucky call suffices. `scripts/test-sync-debs.sh` pins it; reverting to the
 global form makes that suite delete a fixture `.deb`, which is the defect in miniature.
+
+**The guard counts a repo across both directories.**  A project still at 0.x has only pre-releases,
+and one with no release candidate in flight has none, so counting each directory separately would
+refuse every run once such a repo was listed.  Accepted cost: a fault that drops only one kind of
+release, say every pre-release, is not caught by the guard and prunes that directory.
 
 Deliberate trade-off: a repo added to `repos.yaml` **before** it has published a `.deb` blocks every
 run until it does. That matches the documented onboarding order (attach the `.deb`, then add the

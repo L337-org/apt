@@ -30,8 +30,14 @@ mkdir -p "$STUBS"
 # word FAIL makes the stub exit non-zero with a message on stderr, standing in for an API error.
 cat > "$STUBS/gh" <<'STUB'
 #!/usr/bin/env bash
-# Invoked as: gh api repos/<owner>/<name>/releases?per_page=100
-path=$2
+# Invoked as: gh api --paginate --slurp repos/<owner>/<name>/releases?per_page=100
+for arg in "$@"; do
+    case $arg in repos/*) path=$arg ;; esac
+done
+if [ "$*" != "api --paginate --slurp $path" ]; then
+    echo "stub gh: unexpected arguments: $*" >&2
+    exit 5
+fi
 repo=${path#repos/}
 repo=${repo%%/releases*}
 fixture="$FIXTURES/${repo//\//_}.json"
@@ -43,21 +49,32 @@ if grep -q FAIL "$fixture"; then
     echo "HTTP 503: upstream is having a bad day (fixture-driven failure)" >&2
     exit 1
 fi
-cat "$fixture"
+# A fixture holds one page of releases, or several pages already wrapped as --slurp gives them,
+# marked by a first line reading PAGES.
+if [ "$(head -1 "$fixture")" = PAGES ]; then
+    tail -n +2 "$fixture"
+else
+    printf '['; cat "$fixture"; printf ']'
+fi
 STUB
 chmod +x "$STUBS/gh"
 
-# A release carrying one .deb, whose download URL is a local file so sync() can fetch it.
+# A release carrying one .deb, whose download URL is a local file so sync() can fetch it. A
+# fourth argument of true marks it pre-release.
+release_object() {
+    local name=$1 version=$2 payload=$3 prerelease=${4:-false}
+    printf '{"prerelease":%s,"assets":[{"name":"%s_%s_all.deb","browser_download_url":"file://%s"}]}' \
+        "$prerelease" "$name" "$version" "$payload"
+}
+
 release_with_deb() {
-    local name=$1 version=$2 payload=$3
-    printf '[{"assets":[{"name":"%s_%s_all.deb","browser_download_url":"file://%s"}]}]' \
-        "$name" "$version" "$payload"
+    printf '[%s]' "$(release_object "$@")"
 }
 
 new_case() {
     local dir
     dir=$(mktemp -d "$TMP_ROOT/case.XXXXXX")
-    mkdir -p "$dir/fixtures" "$dir/dest"
+    mkdir -p "$dir/fixtures" "$dir/dest" "$dir/testing"
     printf 'a real deb would be here\n' > "$dir/payload.deb"
     echo "$dir"
 }
@@ -67,8 +84,8 @@ run_sync() {
     local dir=$1
     set +e
     FIXTURES="$dir/fixtures" PATH="$STUBS:$PATH" \
-        python3 "$SYNC" --repos-config "$dir/repos.yaml" --dest "$dir/dest" --allow-file-urls \
-        > "$dir/out" 2>&1
+        python3 "$SYNC" --repos-config "$dir/repos.yaml" --dest "$dir/dest" \
+        --testing-dest "$dir/testing" --allow-file-urls > "$dir/out" 2>&1
     RUN_STATUS=$?
     set -e
     OUT="$dir/out"
@@ -87,7 +104,7 @@ expect_status() {
 
 expect_output() {
     local name=$1 pattern=$2
-    if grep -qE "$pattern" "$OUT"; then
+    if grep -qE -- "$pattern" "$OUT"; then
         echo "ok      $name"
     else
         printf 'FAIL    %s (no match for /%s/ in)\n' "$name" "$pattern"
@@ -117,7 +134,7 @@ printf '[]' > "$d/fixtures/org_beta.json"
 run_sync "$d"
 expect_status "one repo empty, one healthy" 1
 expect_output "  refusal names the empty repo" 'no \.deb assets selected from org/beta'
-expect_output "  refusal says what it is protecting" 'holds 2 \.deb file\(s\)'
+expect_output "  refusal says what it is protecting" 'main directory holds 2 \.deb file\(s\) and the testing directory 0'
 [ -f "$d/dest/beta_9.9_all.deb" ] && [ -f "$d/dest/alpha_0.1_all.deb" ] && ok=true || ok=false
 expect_true "  nothing was pruned" "$ok"
 
@@ -141,7 +158,7 @@ printf '[{"assets":[{"name":"notes.txt","browser_download_url":"file:///dev/null
     > "$d/fixtures/org_alpha.json"
 run_sync "$d"
 expect_status "releases exist, none with a .deb" 1
-expect_output "  counts distinguish this from an empty API reply" 'returned 2 release\(s\), 0 with \.deb'
+expect_output "  counts distinguish this from an empty API reply" 'returned 2 release\(s\); with \.deb assets, 0 full release\(s\) selected for main and 0 pre-release\(s\) for testing'
 
 # 4. An empty API reply says so, with a release count of zero.
 d=$(new_case)
@@ -149,7 +166,7 @@ printf 'repos:\n  - repo: org/alpha\n' > "$d/repos.yaml"
 printf '[]' > "$d/fixtures/org_alpha.json"
 run_sync "$d"
 expect_status "API returned no releases at all" 1
-expect_output "  counts show zero releases, not just zero selected" 'returned 0 release\(s\), 0 with \.deb'
+expect_output "  counts show zero releases, not just zero selected" 'returned 0 release\(s\); with \.deb assets, 0 full'
 
 # 5. repos.yaml listing no repos is a config mistake here, and must read differently again. An
 #    empty list and a missing key are reported separately: one is "you removed the last entry",
@@ -225,7 +242,7 @@ run_sync_missing() {
     set +e
     FIXTURES="$1/fixtures" PATH="$STUBS:$PATH" \
         python3 "$SYNC" --repos-config "$1/does-not-exist.yaml" --dest "$1/dest" \
-        > "$1/out" 2>&1
+        --testing-dest "$1/testing" > "$1/out" 2>&1
     RUN_STATUS=$?
     set -e
     OUT="$1/out"
@@ -330,7 +347,7 @@ print("[" + ",".join(
 PY
 run_sync "$d"
 expect_status "keep_last_n limits the window" 0
-expect_output "  only the newest two of three were selected" 'returned 3 release\(s\), 2 with \.deb'
+expect_output "  only the newest two of three were selected" 'returned 3 release\(s\); with \.deb assets, 2 full'
 [ -s "$d/dest/alpha_3.0_all.deb" ] && [ -s "$d/dest/alpha_2.0_all.deb" ] && ok=true || ok=false
 expect_true "  the newest two were fetched" "$ok"
 [ -e "$d/dest/alpha_1.0_all.deb" ] && ok=false || ok=true
@@ -349,7 +366,7 @@ release_with_deb common 1.0 "$d/alpha-payload.deb" > "$d/fixtures/org_alpha.json
 release_with_deb common 1.0 "$d/beta-payload.deb" > "$d/fixtures/org_beta.json"
 run_sync "$d"
 expect_status "two repos claim the same .deb filename" 1
-expect_output "  refusal names both repos" 'published by both org/alpha and org/beta'
+expect_output "  refusal names both repos" 'published by both org/alpha and org/beta - the main directory'
 expect_output "  refusal names the file" 'common_1\.0_all\.deb is published by both'
 [ -e "$d/dest/common_1.0_all.deb" ] && ok=false || ok=true
 expect_true "  nothing was published under the contested name" "$ok"
@@ -378,6 +395,163 @@ expect_status "all repos healthy" 0
 expect_true "  both wanted .debs fetched" "$ok"
 [ -f "$d/dest/stale_0.1_all.deb" ] && ok=false || ok=true
 expect_true "  the unwanted .deb was pruned" "$ok"
+
+# 8. Pre-releases go to the testing directory and full releases to the main one, each pruned on
+#    its own: neither directory may receive or keep the other's packages.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n' > "$d/repos.yaml"
+printf '[%s,%s]' \
+    "$(release_object alpha '2.0~rc1' "$d/payload.deb" true)" \
+    "$(release_object alpha 1.0 "$d/payload.deb")" > "$d/fixtures/org_alpha.json"
+: > "$d/dest/alpha_0.9~rc1_all.deb"
+: > "$d/testing/alpha_0.9_all.deb"
+run_sync "$d"
+expect_status "pre-releases and full releases split" 0
+expect_output "  counts each kind" '1 full release\(s\) selected for main and 1 pre-release\(s\) for testing'
+[ -s "$d/dest/alpha_1.0_all.deb" ] && [ ! -e "$d/dest/alpha_2.0~rc1_all.deb" ] && ok=true || ok=false
+expect_true "  main holds the full release only" "$ok"
+[ -s "$d/testing/alpha_2.0~rc1_all.deb" ] && [ ! -e "$d/testing/alpha_1.0_all.deb" ] && ok=true || ok=false
+expect_true "  testing holds the pre-release only" "$ok"
+[ ! -e "$d/dest/alpha_0.9~rc1_all.deb" ] && [ ! -e "$d/testing/alpha_0.9_all.deb" ] && ok=true || ok=false
+expect_true "  each directory pruned what it should not hold" "$ok"
+
+# 9. Each directory has its own window: keep_last_n_testing defaults to 3, and a run of
+#    pre-releases newer than every full release does not push the full releases out of main.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n    keep_last_n: 2\n' > "$d/repos.yaml"
+python3 - "$d" <<'PY' > "$d/fixtures/org_alpha.json"
+import json, sys
+url = f"file://{sys.argv[1]}/payload.deb"
+releases = [("3.0~rc%d" % n, True) for n in (5, 4, 3, 2, 1)] + [("2.0", False), ("1.0", False), ("0.9", False)]
+print(json.dumps([
+    {"prerelease": pre, "assets": [{"name": f"alpha_{v}_all.deb", "browser_download_url": url}]}
+    for v, pre in releases
+]))
+PY
+run_sync "$d"
+expect_status "separate windows" 0
+expect_output "  two full releases and the default three pre-releases" '2 full release\(s\) selected for main and 3 pre-release\(s\) for testing'
+(cd "$d/testing" && printf "%s\n" *) | LC_ALL=C sort | tr '\n' ' ' > "$d/got"
+[ "$(cat "$d/got")" = "alpha_3.0~rc3_all.deb alpha_3.0~rc4_all.deb alpha_3.0~rc5_all.deb " ] && ok=true || ok=false
+expect_true "  testing holds the newest three pre-releases" "$ok"
+(cd "$d/dest" && printf "%s\n" *) | LC_ALL=C sort | tr '\n' ' ' > "$d/got"
+[ "$(cat "$d/got")" = "alpha_1.0_all.deb alpha_2.0_all.deb " ] && ok=true || ok=false
+expect_true "  main holds the newest two full releases" "$ok"
+
+# 10. keep_last_n_testing set explicitly, and validated like keep_last_n.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n    keep_last_n_testing: 1\n' > "$d/repos.yaml"
+printf '[%s,%s]' \
+    "$(release_object alpha '1.0~rc2' "$d/payload.deb" true)" \
+    "$(release_object alpha '1.0~rc1' "$d/payload.deb" true)" > "$d/fixtures/org_alpha.json"
+run_sync "$d"
+expect_status "keep_last_n_testing limits the testing window" 0
+[ -s "$d/testing/alpha_1.0~rc2_all.deb" ] && [ ! -e "$d/testing/alpha_1.0~rc1_all.deb" ] && ok=true || ok=false
+expect_true "  only the newest pre-release was kept" "$ok"
+
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n    keep_last_n_testing: 0\n' > "$d/repos.yaml"
+release_with_deb alpha 1.0 "$d/payload.deb" > "$d/fixtures/org_alpha.json"
+run_sync "$d"
+expect_status "keep_last_n_testing is zero" 1
+expect_output "  rejected naming the key" 'keep_last_n_testing=0 - it must be a whole number of releases, 1 or more'
+
+# 11. A repo with only pre-releases - a project still at 0.x - or only full releases is not
+#     empty, and must not trip the guard. Counting each directory on its own would refuse every
+#     run once such a repo was listed.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n  - repo: org/beta\n' > "$d/repos.yaml"
+release_with_deb alpha 0.1.0 "$d/payload.deb" true > "$d/fixtures/org_alpha.json"
+release_with_deb beta 1.0 "$d/payload.deb" > "$d/fixtures/org_beta.json"
+run_sync "$d"
+expect_status "one repo only pre-releases, one only full" 0
+[ -s "$d/testing/alpha_0.1.0_all.deb" ] && [ -s "$d/dest/beta_1.0_all.deb" ] && ok=true || ok=false
+expect_true "  each landed in its directory" "$ok"
+
+# 12. An empty repo still refuses with packages in the testing directory, and prunes neither.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n  - repo: org/beta\n' > "$d/repos.yaml"
+release_with_deb alpha 0.2.0 "$d/payload.deb" true > "$d/fixtures/org_alpha.json"
+printf '[]' > "$d/fixtures/org_beta.json"
+: > "$d/testing/beta_0.1~rc1_all.deb"
+: > "$d/dest/beta_0.9_all.deb"
+run_sync "$d"
+expect_status "empty repo beside a testing-only repo" 1
+expect_output "  refusal names the empty repo" 'no \.deb assets selected from org/beta'
+expect_output "  refusal counts both directories" 'main directory holds 1 \.deb file\(s\) and the testing directory 1'
+[ -f "$d/testing/beta_0.1~rc1_all.deb" ] && [ -f "$d/dest/beta_0.9_all.deb" ] && ok=true || ok=false
+expect_true "  nothing was pruned in either directory" "$ok"
+
+# 13. The same filename in both directories is two files, not a collision: each directory is
+#     flat on its own. Two repos claiming one name in the testing directory still refuse.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n  - repo: org/beta\n' > "$d/repos.yaml"
+release_with_deb common 1.0 "$d/payload.deb" > "$d/fixtures/org_alpha.json"
+release_with_deb common 1.0 "$d/payload.deb" true > "$d/fixtures/org_beta.json"
+run_sync "$d"
+expect_status "same name, different directories" 0
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n  - repo: org/beta\n' > "$d/repos.yaml"
+release_with_deb common 1.0 "$d/payload.deb" true > "$d/fixtures/org_alpha.json"
+release_with_deb common 1.0 "$d/payload.deb" true > "$d/fixtures/org_beta.json"
+run_sync "$d"
+expect_status "two repos claim one name in testing" 1
+expect_output "  refusal names the testing directory" 'published by both org/alpha and org/beta - the testing directory'
+
+# 13b. Releases beyond the first page count. More than a page of pre-releases since the last full
+#      release must not leave the main window empty, which the guard would not catch, because
+#      the testing window keeps the repo from counting as empty.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n' > "$d/repos.yaml"
+python3 - "$d" <<'PY' > "$d/fixtures/org_alpha.json"
+import json, sys
+url = f"file://{sys.argv[1]}/payload.deb"
+def release(version, pre):
+    return {"prerelease": pre, "assets": [{"name": f"alpha_{version}_all.deb", "browser_download_url": url}]}
+first = [release(f"2.0~rc{n}", True) for n in range(100, 0, -1)]
+second = [release("1.0", False)]
+print("PAGES")
+print(json.dumps([first, second]))
+PY
+: > "$d/dest/alpha_1.0_all.deb"
+run_sync "$d"
+expect_status "a full release on the second page" 0
+expect_output "  counted from every page" 'returned 101 release\(s\); with \.deb assets, 1 full release\(s\) selected for main and 3'
+[ -f "$d/dest/alpha_1.0_all.deb" ] && ok=true || ok=false
+expect_true "  the full release was not pruned" "$ok"
+
+# 13c. A reply that is not a list of pages is refused, not read as releases.
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n' > "$d/repos.yaml"
+printf 'PAGES\n{"message":"odd"}\n' > "$d/fixtures/org_alpha.json"
+run_sync "$d"
+expect_status "releases in an unexpected shape" 1
+expect_output "  says so, naming the repo" "org/alpha's releases in an unexpected shape"
+
+# 14. The testing directory must be named, must exist, and must not be the main directory:
+#     pruning deletes from it, and one directory for both would have each sync prune the other.
+run_dirs() {
+    local dir=$1 testing=$2
+    set +e
+    FIXTURES="$dir/fixtures" PATH="$STUBS:$PATH" \
+        python3 "$SYNC" --repos-config "$dir/repos.yaml" --dest "$dir/dest" \
+        --testing-dest "$testing" --allow-file-urls > "$dir/out" 2>&1
+    RUN_STATUS=$?
+    set -e
+    OUT="$dir/out"
+}
+d=$(new_case)
+printf 'repos:\n  - repo: org/alpha\n' > "$d/repos.yaml"
+release_with_deb alpha 1.0 "$d/payload.deb" > "$d/fixtures/org_alpha.json"
+: > "$d/dest/alpha_1.0_all.deb"
+run_dirs "$d" "$d/missing"
+expect_status "testing directory does not exist" 1
+expect_output "  says which flag" '--testing-dest is not a directory'
+run_dirs "$d" "$d/dest/"
+expect_status "testing directory is the main directory" 1
+expect_output "  refuses naming it" '--dest and --testing-dest are the same directory'
+[ -f "$d/dest/alpha_1.0_all.deb" ] && ok=true || ok=false
+expect_true "  nothing was pruned" "$ok"
 
 echo
 if [ "$failures" -ne 0 ]; then

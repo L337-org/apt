@@ -2,9 +2,11 @@ name: Aggregate APT repo
 
 # Single-writer, pull-based aggregator: downloads .deb release assets from the
 # org repos listed in repos.yaml (public releases - no cross-repo credentials),
-# regenerates and signs the flat-repo index, and pushes to this repo's own
-# gh-pages branch, served at https://apt.l337.org/. Producing projects never
-# push here; they just publish GitHub Releases with a .deb asset.
+# regenerates and signs the flat-repo indexes, and pushes to this repo's own
+# gh-pages branch, served at https://apt.l337.org/. Full releases go to the
+# root and pre-releases to testing/, each a flat repository with its own index.
+# Producing projects never push here; they just publish GitHub Releases with a
+# .deb asset.
 
 on:
   schedule:
@@ -54,7 +56,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y dpkg-dev apt-utils gnupg python3-yaml
 
       - name: Sync .deb files from source repos' GitHub Releases
-        run: python3 main/scripts/sync-debs.py --repos-config main/repos.yaml --dest gh-pages
+        run: |
+          mkdir -p gh-pages/testing
+          python3 main/scripts/sync-debs.py --repos-config main/repos.yaml \
+            --dest gh-pages --testing-dest gh-pages/testing
 
       - name: Copy in templates (CNAME, keyrings, index.html, README)
         run: cp -a main/templates/. gh-pages/
@@ -62,14 +67,19 @@ jobs:
       # Regenerated on EVERY run, before change detection, so that a change to how the
       # index is built reaches the published repo on the next run instead of waiting for
       # an unrelated .deb or template to change. Needs no secrets - signing is separate.
-      - name: Regenerate the index (unsigned)
+      - name: Regenerate the indexes (unsigned)
         working-directory: gh-pages
-        run: ../main/scripts/build-index.sh
+        # The testing repository's Suite and Label are what apt pinning and
+        # unattended-upgrades match on to tell it apart; the main one keeps neither, as
+        # build-index.sh explains.
+        run: |
+          ../main/scripts/build-index.sh
+          (cd testing && ../../main/scripts/build-index.sh --suite testing --label "L337 testing")
 
       - name: Detect changes
         id: detect
         working-directory: gh-pages
-        run: ../main/scripts/detect-changes.sh
+        run: ../main/scripts/detect-changes.sh . testing
 
       - name: Import APT signing key
         if: steps.detect.outputs.changed == 'true'
@@ -83,16 +93,20 @@ jobs:
           mkdir -m 700 "$APT_GNUPGHOME"
           printf '%s' "$APT_GPG_PRIVATE_KEY" | base64 -d | GNUPGHOME="$APT_GNUPGHOME" gpg --batch --import
 
-      # Sign only - the index was already generated above. Regenerating it here would
+      # Sign only - the indexes were already generated above. Regenerating them here would
       # re-stamp Release with a new Date: after detection had settled, defeating the point.
-      - name: Sign the index
+      # Both are signed whichever changed, so neither can be left with a signature over a
+      # Release that no longer matches it.
+      - name: Sign the indexes
         if: steps.detect.outputs.changed == 'true'
         working-directory: gh-pages
         env:
           GNUPGHOME: ${{ env.APT_GNUPGHOME }}
         run: |
-          gpg --batch --yes -abs -o Release.gpg Release
-          gpg --batch --yes --clearsign -o InRelease Release
+          for dir in . testing; do
+            gpg --batch --yes -abs -o "$dir/Release.gpg" "$dir/Release"
+            gpg --batch --yes --clearsign -o "$dir/InRelease" "$dir/Release"
+          done
 
       - name: Import commit-signing key
         if: steps.detect.outputs.changed == 'true'

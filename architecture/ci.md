@@ -26,15 +26,19 @@ in order:
 
 1. Check out `main` (config + templates) and `gh-pages` (the published tree) side by side.
 2. `scripts/sync-debs.py` fetches missing `.deb`s per `repos.yaml` and prunes ones outside the
-   configured `keep_last_n` window.
+   configured windows: full releases into the root, within `keep_last_n`, and pre-releases into
+   `testing/`, within `keep_last_n_testing`.  The step creates `testing/` first, since the script
+   requires both directories to exist.
 3. Copy `templates/` over `gh-pages` verbatim.
-4. `scripts/build-index.sh` regenerates `Packages`/`Packages.gz`/`Release` - **unconditionally,
+4. `scripts/build-index.sh` regenerates `Packages`/`Packages.gz`/`Release`, once in the root and
+   once in `testing/` with `--suite testing --label "L337 testing"` - **unconditionally,
    before change detection**, so a change to *how* the index is built reaches the published repo
    on the very next run rather than waiting for an unrelated `.deb` or template to change.
-5. `scripts/detect-changes.sh` decides whether anything is actually worth publishing; if not, the
+5. `scripts/detect-changes.sh . testing` decides whether anything is actually worth publishing,
+   comparing each directory's index by the same rules; if not, the
    job stops here with no commit (hourly runs between releases are no-ops).
 6. Only when something changed: import `APT_GPG_PRIVATE_KEY` into its own GnuPG homedir and sign
-   `Release` -> `Release.gpg`/`InRelease` (the index was already generated in step 4 - re-generating
+   both `Release` files -> `Release.gpg`/`InRelease`, since both are regenerated with a new `Date:` (the index was already generated in step 4 - re-generating
    here would re-stamp a new `Date:` after detection had already settled, defeating the point).
 7. Import `CI_COMMIT_SIGNING_KEY` into a **second, separate** GnuPG homedir, then commit and push
    to `gh-pages` signed with it. The `gh-pages` branch ruleset requires verified commit signatures,
@@ -94,8 +98,8 @@ required status checks on `main`'s ruleset:
   adding to the ruleset - which is also why the name still mentions only pins.
 - **`change-detection`**: runs `scripts/test-detect-changes.sh` against synthetic fixtures.
 - **`sync-guard`**: runs `scripts/test-sync-debs.sh` against a stubbed `gh`. Covers what
-  `aggregate-dry-run` structurally cannot: `repos.yaml` has one entry, so no dry run can exercise
-  the multi-repo prune case.
+  `aggregate-dry-run` structurally cannot: a dry run cannot choose which repo comes back empty, or
+  what each release's pre-release flag is, so it cannot exercise the prune guard or the split.
 - **`index-guard`**: runs `scripts/test-build-index.sh`, which drives `build-index.sh` against a
   *deliberately broken* `apt-ftparchive` stub. Deliberately separate from `aggregate-dry-run`:
   that job proves the guard **accepts** a real index, this one proves it still **rejects** a bad
@@ -104,7 +108,9 @@ required status checks on `main`'s ruleset:
 - **`aggregate-dry-run`**: runs the *same* `sync-debs.py` and `build-index.sh` the publishing run
   uses, into a scratch directory, then asserts the generated `Packages` has at least one record
   (guards against the index "succeeding" empty and publishing a repo that resolves for clients but
-  offers nothing). `build-index.sh`'s own `Release` guard (see below) fails this job too, without
+  offers nothing), and that each index lists only `.deb` files directly in its own directory, which
+  is the one check of the top-level scan against the real `dpkg-scanpackages` (the suite stubs
+  it). `build-index.sh`'s own `Release` guard (see below) fails this job too, without
   needing a step here, because it's inside the script both workflows call.
 
 The dry run deliberately stops short of signing and pushing: it calls the same `scripts/` the
@@ -126,8 +132,10 @@ workflow's own jobs carry the bound, and the hygiene check reports that call as 
 ### `.github/workflows/channel-install.yaml` - does the published channel actually install?
 
 Daily (`cron: "17 5 * * *"`, offset from the daily external channel check) and on
-`workflow_dispatch`. Runs the **documented** two-line sources setup inside a
-`debian:stable-slim` container and installs every package the channel advertises. No secrets,
+`workflow_dispatch`. Runs the **documented** sources setup inside a
+`debian:stable-slim` container and installs every package the main repository advertises, then
+adds the documented testing source line and does the same for every package `testing/`
+advertises, which may be none. No secrets,
 `permissions: contents: read` - it only reads a public channel.
 
 It exists because everything else that watches the channel *inspects* it: the daily external
@@ -151,9 +159,9 @@ Three deliberate decisions, recorded so they are not re-litigated:
   overlooked.
 
 Two known limitations: the setup commands duplicate the two lines in `README.md` and can drift
-from them; and the package list is fetched from the published index over HTTPS rather than read
-back out of apt's own lists, so it covers future producers automatically but says nothing about a
-producer whose packages never reached the index at all.
+from them; and the package lists are fetched from the published indexes over HTTPS rather than
+read back out of apt's own lists, so they cover future producers automatically, in either
+repository, but say nothing about a producer whose packages never reached an index at all.
 
 Both fetches from the channel, the signing key and the index, go through one helper that uses
 curl's own retry (`--retry 2 --retry-connrefused`). Do not change it to `--retry-all-errors`: that

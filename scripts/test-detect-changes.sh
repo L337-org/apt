@@ -60,13 +60,14 @@ fixture() {
 
 check() {
     local name=$1 expected=$2 dir=$3
+    shift 3
     local got
     # Deliberately tolerant. Under `set -euo pipefail`, a detector that errored or printed
     # no changed= line would make grep exit non-zero, fail the assignment, and abort the
     # whole run with NO summary - the least useful thing a harness can do at precisely the
     # moment something is broken. Swallow it here and let the comparison below record a
     # failure, so every case still gets a verdict and the run ends with a count.
-    got=$( (cd "$dir" && bash "$DETECT" 2>/dev/null) | grep '^changed=' | cut -d= -f2 || true )
+    got=$( (cd "$dir" && bash "$DETECT" "$@" 2>/dev/null) | grep '^changed=' | cut -d= -f2 || true )
     [ -n "$got" ] || got="(no changed= line)"
     if [ "$got" = "$expected" ]; then
         printf 'ok    %-46s changed=%s\n' "$name" "$got"
@@ -193,6 +194,71 @@ if [ -n "$(git -C "$d" status --porcelain)" ]; then
 else
     echo "ok    Packages.gz restored, working tree clean"
 fi
+
+# The served tree holds a second repository in testing/, with an index of its own. Every rule
+# above has to hold for it too, when it is named.
+fixture_with_testing() {
+    local dir
+    dir=$(fixture)
+    mkdir "$dir/testing"
+    printf 'Package: alpha\nVersion: 2.0~rc1\n' > "$dir/testing/Packages"
+    release_file 'Mon, 01 Jan 2026 00:00:00 +0000' testinghash testinggzhash > "$dir/testing/Release"
+    printf 'gzipped testing\n' > "$dir/testing/Packages.gz"
+    : > "$dir/testing/alpha_2.0~rc1_all.deb"
+    git -C "$dir" add -A
+    git -C "$dir" commit -q -m "testing index"
+    echo "$dir"
+}
+
+expect_clean() {
+    local name=$1 dir=$2
+    if [ -n "$(git -C "$dir" status --porcelain)" ]; then
+        echo "FAIL  $name - tree left dirty:"
+        git -C "$dir" status --short
+        failures=$((failures + 1))
+    else
+        echo "ok    $name"
+    fi
+}
+
+# 12. Only the Date: stamps moved, in both repositories. Must NOT publish, and both must be
+#     restored.
+d=$(fixture_with_testing)
+release_file 'Tue, 02 Feb 2026 11:22:33 +0000' packageshash gzhash > "$d/Release"
+release_file 'Tue, 02 Feb 2026 11:22:33 +0000' testinghash testinggzhash > "$d/testing/Release"
+printf 'regzipped testing\n' > "$d/testing/Packages.gz"
+check "testing: Date: churn only" false "$d" . testing
+expect_clean "testing: both indexes restored" "$d"
+
+# 13. The same churn with testing/ not named is compared as plain files and publishes. This is
+#     why the publishing workflow names both directories.
+d=$(fixture_with_testing)
+release_file 'Tue, 02 Feb 2026 11:22:33 +0000' testinghash testinggzhash > "$d/testing/Release"
+check "testing not named: its Date: churn publishes" true "$d"
+
+# 14. The testing index gained a version, with the main one unchanged. Must publish.
+d=$(fixture_with_testing)
+printf 'Package: alpha\nVersion: 2.0~rc2\n\nPackage: alpha\nVersion: 2.0~rc1\n' > "$d/testing/Packages"
+check "testing: index gained a version" true "$d" . testing
+
+# 15. A new pre-release .deb in testing/. Must publish.
+d=$(fixture_with_testing)
+: > "$d/testing/alpha_2.0~rc2_all.deb"
+check "testing: new untracked .deb" true "$d" . testing
+
+# 16. Only testing/Release's Packages entry moved. Must publish.
+d=$(fixture_with_testing)
+release_file 'Mon, 01 Jan 2026 00:00:00 +0000' othertestinghash testinggzhash > "$d/testing/Release"
+check "testing: Release checksum entry changed" true "$d" . testing
+
+# 17. The first run with testing/: none of its index is committed yet. Must publish, even when
+#     its Packages is empty, as it is with no pre-releases, because its Release is new.
+d=$(fixture)
+mkdir "$d/testing"
+: > "$d/testing/Packages"
+printf 'Date: now\n' > "$d/testing/Release"
+printf 'gz\n' > "$d/testing/Packages.gz"
+check "testing: first run, empty index" true "$d" . testing
 
 echo
 if [ "$failures" -ne 0 ]; then

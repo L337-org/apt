@@ -1,13 +1,18 @@
-# Projects whose GitHub Releases feed the APT repo. The aggregator takes the
-# newest keep_last_n releases that carry a .deb asset from each; older versions
-# remain available on each project's Releases page.
+# Projects whose GitHub Releases feed the APT repo. From each, the aggregator takes
+# the newest keep_last_n full releases that carry a .deb asset into the main
+# repository, and the newest keep_last_n_testing releases marked pre-release into
+# testing/. Older versions remain available on each project's Releases page.
 #
-# keep_last_n is optional - omit it and the default in scripts/sync-debs.py
-# applies. The number is deliberately not repeated here, so there is nothing in
-# this file to go stale if it changes. It must be a whole number, 1 or more.
+# keep_last_n and keep_last_n_testing are optional - omit one and the default in
+# scripts/sync-debs.py applies. The numbers are deliberately not repeated here, so
+# there is nothing in this file to go stale if they change. Each must be a whole
+# number, 1 or more.
 #
-# Add an entry only once the project has published a .deb: a repo that yields
-# none makes every run refuse rather than prune, which is intentional.
+# Add an entry only once the project has published a .deb, as a full release or a
+# pre-release: a repo that yields none makes every run refuse rather than prune,
+# which is intentional.
 repos:
   - repo: L337-org/johomu
+    keep_last_n: 5
+  - repo: L337-org/quaffed
     keep_last_n: 5

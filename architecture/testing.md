@@ -28,17 +28,22 @@ Three things about its shape are load-bearing:
   while **exiting zero**, so a BSD-first fallback silently yields `?` on Linux. That is exactly how
   the mode assertion passed locally and failed in CI on the first run of this job.
 
+The stubs also record what each generator was given and every file under the directory it ran
+in, so the suite pins that both see only the current directory's own `.deb` files and index
+files, never `testing/`, and that `--suite`/`--label` reach `apt-ftparchive` only together.
+
 Mutation-verified: removing the self-entry check, defeating hash verification, silencing the
 unrecognised-algorithm notice, and dropping the `chmod` each fail the suite.
 
 ### `scripts/test-sync-debs.sh`
 
 Stubs `gh` on `PATH` and uses `file://` download URLs, so it needs no network and no credentials -
-only python3 with PyYAML. Seven cases: one repo empty while another is healthy (**the load-bearing
-one** - a global guard passes this while deleting files), every repo empty, releases without a
-`.deb`, an empty API reply, a `repos.yaml` with no repos, `gh` exiting non-zero, and the happy path
-still fetching and pruning so the guard hasn't become a blanket refusal. Run by the `sync-guard`
-premerge job.
+only python3 with PyYAML. The load-bearing cases are one repo empty while another is healthy (a
+global guard passes this while deleting files), and a repo with only pre-releases or only full
+releases (a guard counting each directory on its own refuses every run once one is listed).  The
+rest cover each config mistake's message, the windows, the split between the main and testing
+directories, collisions per directory, and the happy path still fetching and pruning so the guard
+hasn't become a blanket refusal. Run by the `sync-guard` premerge job.
 
 ### `scripts/test-detect-changes.sh`
 
@@ -51,8 +56,8 @@ unpublished in the first place (the original incident this script and `premerge.
 to catch). The Release cases pair up deliberately - `Date:`-only and `Packages.gz`-entry-only must
 be ignored, a real checksum entry changing and a self-entry disappearing must publish - so each of
 the two filters in `release_signal()` has a test that fails if it's dropped **and** a test that
-fails if it's widened. Verified by mutation: removing the Release comparison fails exactly the two
-"must publish" cases, and dropping the `Packages.gz` filter fails exactly the `Packages.gz` one.
+fails if it's widened. The testing cases repeat the rules for a second index directory named on the
+command line, including its first run, when HEAD holds none of its index yet.
 
 ### `scripts/test-check-aggregate-pins.sh`
 
