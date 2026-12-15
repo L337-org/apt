@@ -31,7 +31,10 @@ mkdir -p "$STUBS"
 
 cat > "$STUBS/dpkg-scanpackages" <<'STUB'
 #!/usr/bin/env bash
-# Enough of a Packages file to be hashed and gzipped; the guard never parses it.
+# Records what it was given to scan - its arguments and every file under the directory, as
+# the real one would walk it - then prints enough of a Packages file to be hashed and
+# gzipped; the guard never parses it.
+{ echo "args: $*"; find . -mindepth 1 | LC_ALL=C sort; } > "$LOG_DIR/scanned"
 printf 'Package: alpha\nVersion: 1.0\nFilename: ./alpha_1.0_all.deb\n'
 STUB
 
@@ -40,6 +43,8 @@ STUB
 # duplicate the assertions. The unknown-algorithm case adds a section header on purpose.
 cat > "$STUBS/apt-ftparchive" <<'STUB'
 #!/usr/bin/env bash
+# Records its arguments and the files it would walk, for the same reason as above.
+{ echo "args: $*"; find . -mindepth 1 | LC_ALL=C sort; } > "$LOG_DIR/released"
 size() { wc -c < "$1" | tr -d '[:space:]'; }
 hash() { sha256sum "$1" | cut -d' ' -f1; }
 p=$(size Packages); g=$(size Packages.gz)
@@ -110,10 +115,15 @@ fixture() {
 # so it has to be captured exactly rather than flattened to zero.
 OUT="$TMP_ROOT/output"
 
+LOG_DIR="$TMP_ROOT/log"
+mkdir -p "$LOG_DIR"
+
 run_build() {
     local mode=$1 dir=$2
+    shift 2
+    rm -f "${LOG_DIR:?}"/*
     set +e
-    ( cd "$dir" && MODE=$mode PATH="$STUBS:$PATH" bash "$BUILD" ) > "$OUT" 2>&1
+    ( cd "$dir" && MODE=$mode LOG_DIR=$LOG_DIR PATH="$STUBS:$PATH" bash "$BUILD" "$@" ) > "$OUT" 2>&1
     RUN_STATUS=$?
     set -e
 }
@@ -133,7 +143,7 @@ expect_status() {
 # naming the reason is a guard someone has to reverse-engineer at the worst possible moment.
 expect_output() {
     local name=$1 pattern=$2
-    if grep -qE "$pattern" "$OUT"; then
+    if grep -qE -- "$pattern" "$OUT"; then
         echo "ok    $name"
     else
         printf 'FAIL  %s (no match for /%s/ in)\n' "$name" "$pattern"
@@ -226,6 +236,57 @@ d=$(fixture)
 run_build empty "$d"
 expect_status "Release with no entries" 1
 expect_output "  error names the missing required entry" 'no checksum entry for Packages'
+
+# 8. The main repository sits at the root of the served tree with the testing one below it, and
+#    both generators walk everything under the directory they are given. Each must see only this
+#    directory's own packages and index files: testing/'s packages in the main index would reach
+#    every user, and testing/Release in the main Release would publish on every run.
+d=$(fixture)
+mkdir "$d/testing"
+: > "$d/testing/alpha_2.0~rc1_all.deb"
+printf 'Package: alpha\n' > "$d/testing/Packages"
+printf 'testing Release\n' > "$d/testing/Release"
+run_build good "$d"
+expect_status "a testing directory below the root" 0
+[ "$(cat "$LOG_DIR/scanned")" = "$(printf 'args: --multiversion . /dev/null\n./alpha_1.0_all.deb')" ] \
+    && ok=true || ok=false
+expect_true "  dpkg-scanpackages saw only the root's .deb" "$ok"
+[ "$ok" = true ] || sed 's/^/        /' "$LOG_DIR/scanned"
+[ -L "$d/alpha_1.0_all.deb" ] && ok=false || ok=true
+expect_true "  the served .deb is untouched" "$ok"
+[ "$(cat "$LOG_DIR/released")" = "$(printf 'args: release .\n./Packages\n./Packages.gz')" ] \
+    && ok=true || ok=false
+expect_true "  apt-ftparchive saw only the two index files" "$ok"
+[ "$ok" = true ] || sed 's/^/        /' "$LOG_DIR/released"
+grep -q testing "$d/Release" && ok=false || ok=true
+expect_true "  the main Release names nothing in testing/" "$ok"
+
+# 9. An empty directory - a testing repository with no pre-releases - still gets an index.
+d=$(mktemp -d "$TMP_ROOT/empty.XXXXXX")
+run_build good "$d"
+expect_status "no .deb at all" 0
+[ "$(cat "$LOG_DIR/scanned")" = "args: --multiversion . /dev/null" ] && ok=true || ok=false
+expect_true "  nothing was linked for the glob that matched nothing" "$ok"
+
+# 10. Suite and Label reach apt-ftparchive for the testing repository, and only together.
+d=$(fixture)
+run_build good "$d" --suite testing --label "L337 testing"
+expect_status "suite and label" 0
+grep -qxF 'args: -o APT::FTPArchive::Release::Suite=testing -o APT::FTPArchive::Release::Label=L337 testing release .' \
+    "$LOG_DIR/released" && ok=true || ok=false
+expect_true "  passed to apt-ftparchive" "$ok"
+[ "$ok" = true ] || sed 's/^/        /' "$LOG_DIR/released"
+d=$(fixture)
+run_build good "$d"
+grep -qxF 'args: release .' "$LOG_DIR/released" && ok=true || ok=false
+expect_true "  the main repository gets neither" "$ok"
+d=$(fixture)
+run_build good "$d" --suite testing
+expect_status "suite without label" 2
+expect_output "  refused, saying they go together" '--suite and --label go together'
+run_build good "$d" --codename x
+expect_status "an unknown argument" 2
+expect_output "  refused, naming it" "unknown argument '--codename'"
 
 echo
 if [ "$failures" -ne 0 ]; then

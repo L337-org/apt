@@ -17,7 +17,8 @@ are not optional background.
 
 ## Project Overview
 
-`apt` owns the flat APT (Debian package) repository served at <https://apt.l337.org/> — the
+`apt` owns the flat APT (Debian package) repositories served at <https://apt.l337.org/> — full
+releases at the root, pre-releases at `testing/` — the
 `gh-pages` branch, published via GitHub Pages with a custom domain (`templates/CNAME`). It has no
 application code: scheduled workflows, a small Python/Bash `scripts/` set, a `repos.yaml`
 config listing which org repos contribute packages, and the static files (`templates/`) copied
@@ -38,7 +39,8 @@ just: attach a `.deb` to its GitHub Release, then add one entry to `repos.yaml`.
 ### `repos.yaml`
 
 The only mutable config: a list of entries, one per producing project, each naming a `repo` and
-optionally setting `keep_last_n` (a default applies when it is omitted).
+optionally setting `keep_last_n` and `keep_last_n_testing`, the windows for full releases and
+pre-releases (a default applies when one is omitted).
 Adding a project here (after it attaches a `.deb` to its own releases) is the entire onboarding
 step — no code change required.
 

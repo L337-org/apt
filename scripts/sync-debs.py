@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 
-"""Sync .deb release assets from the repos in repos.yaml into a flat directory.
+"""Sync .deb release assets from the repos in repos.yaml into two flat directories.
 
-Takes the newest ``keep_last_n`` releases carrying a .deb asset from each configured
-repo, downloads any that the destination is missing, and prunes any .deb there that is
-no longer wanted. Older versions stay available on each project's own Releases page.
+Full releases go to the main directory and pre-releases to the testing directory, so a
+pre-release reaches only the machines whose owners added the testing source line. From each
+configured repo it takes the newest ``keep_last_n`` full releases and the newest
+``keep_last_n_testing`` pre-releases carrying a .deb asset, downloads any that a directory is
+missing, and prunes any .deb there that is no longer wanted. Older versions stay available on
+each project's own Releases page.
 
 Lives in a script rather than inline in the workflow so that the publishing run and the
 pull-request dry run execute the same code, instead of the dry run testing a copy that
@@ -20,10 +23,15 @@ import sys
 import urllib.parse
 import urllib.request
 
-# Applied when an entry omits keep_last_n. Named once so load_config's validation and
-# select_wanted's use of it cannot drift apart; repos.yaml records that the key is optional
-# without repeating the number, so there is nothing there to go stale.
+# Applied when an entry omits keep_last_n or keep_last_n_testing. Named once so load_config's
+# validation and select_wanted's use of them cannot drift apart; repos.yaml records that the
+# keys are optional without repeating the numbers, so there is nothing there to go stale.
 DEFAULT_KEEP_LAST_N = 5
+DEFAULT_KEEP_LAST_N_TESTING = 3
+
+# The two directories a release can go to, keyed as select_wanted reports them.
+MAIN = "main"
+TESTING = "testing"
 
 
 def load_config(path):
@@ -40,7 +48,7 @@ def load_config(path):
 
     Returns:
         dict: The parsed configuration, with a "repos" list whose entries each carry a repo
-        key and, optionally, keep_last_n.
+        key and, optionally, keep_last_n and keep_last_n_testing.
     """
     try:
         import yaml
@@ -120,12 +128,16 @@ def load_config(path):
         # `keep_last_n: true` is not a count. Below 1 is rejected rather than tolerated: the
         # selection loop breaks on `with_debs >= keep` AFTER adding a release, so 0 silently
         # selected one, which is not what anyone writing 0 could have meant.
-        keep = entry.get("keep_last_n", DEFAULT_KEEP_LAST_N)
-        if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
-            sys.exit(
-                f"{path}: entry {position} ({entry['repo']}) has keep_last_n={keep!r} - "
-                f"it must be a whole number of releases, 1 or more"
-            )
+        for key, default in (
+            ("keep_last_n", DEFAULT_KEEP_LAST_N),
+            ("keep_last_n_testing", DEFAULT_KEEP_LAST_N_TESTING),
+        ):
+            keep = entry.get(key, default)
+            if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
+                sys.exit(
+                    f"{path}: entry {position} ({entry['repo']}) has {key}={keep!r} - "
+                    f"it must be a whole number of releases, 1 or more"
+                )
 
     return config
 
@@ -177,9 +189,15 @@ def releases_for(repo):
 
 
 def select_wanted(config):
-    """Resolve the configured repos to the set of .deb assets that should be served.
+    """Resolve the configured repos to the .deb assets each directory should serve.
 
-    Reports the release count alongside the selected count, because three very different
+    A release goes to the testing directory when GitHub marks it pre-release, and to the main
+    directory otherwise; each has its own window, so a run of pre-releases never pushes the
+    full releases out of the main directory, or the reverse. The flag is the only thing read:
+    a project marks its pre-releases, and its release workflow refuses a stage-tagged one that
+    is not marked.
+
+    Reports the release count alongside the selected counts, because three very different
     situations otherwise produce the same output: an API returning nothing (an upstream fault,
     or a genuinely empty repo), releases that carry no .deb asset (a broken release workflow in
     the producing project), and a repos.yaml listing no repos (a mistake here). Distinguishing
@@ -193,44 +211,56 @@ def select_wanted(config):
         config (dict): The parsed repos.yaml contents, already validated by load_config.
 
     Returns:
-        tuple: (wanted, empty), where wanted maps .deb filename to its browser download URL
-        and empty lists the repos that yielded no .deb assets at all.
+        tuple: (wanted, empty), where wanted maps MAIN and TESTING each to a dict of .deb
+        filename to browser download URL, and empty lists the repos that yielded no .deb
+        assets in either directory.
     """
     repos = config["repos"]
-    wanted = {}
-    claimed_by = {}  # .deb filename -> the repo that published it, for collision detection
+    wanted = {MAIN: {}, TESTING: {}}
+    # .deb filename -> the repo that published it, per directory, for collision detection. Per
+    # directory because each is flat on its own: the same name in both is two files.
+    claimed_by = {MAIN: {}, TESTING: {}}
     empty = []
     for entry in repos:
         repo = entry["repo"]
-        keep = entry.get("keep_last_n", DEFAULT_KEEP_LAST_N)  # validated by load_config
+        # Validated by load_config.
+        keep = {
+            MAIN: entry.get("keep_last_n", DEFAULT_KEEP_LAST_N),
+            TESTING: entry.get("keep_last_n_testing", DEFAULT_KEEP_LAST_N_TESTING),
+        }
         releases = releases_for(repo)
-        with_debs = 0
+        with_debs = {MAIN: 0, TESTING: 0}
         for release in releases:  # newest first
+            directory = TESTING if release.get("prerelease") is True else MAIN
+            if with_debs[directory] >= keep[directory]:
+                continue
             debs = [a for a in release["assets"] if a["name"].endswith(".deb")]
             if not debs:
                 continue
             for asset in debs:
                 name = asset["name"]
-                # The destination is a flat directory, so two repos publishing the same .deb
-                # filename cannot both be served - and the previous behaviour was to let the
-                # later one win silently, publishing one project's package under a name another
-                # project also claims. Which one users got depended on the order of repos.yaml
-                # and on what happened to be on disk already, with nothing in the output saying
-                # so. There is no correct choice to make here, so refuse and name both.
-                claimant = claimed_by.get(name)
+                # Each directory is flat, so two repos publishing the same .deb filename to it
+                # cannot both be served - and the previous behaviour was to let the later one
+                # win silently, publishing one project's package under a name another project
+                # also claims. Which one users got depended on the order of repos.yaml and on
+                # what happened to be on disk already, with nothing in the output saying so.
+                # There is no correct choice to make here, so refuse and name both.
+                claimant = claimed_by[directory].get(name)
                 if claimant is not None and claimant != repo:
                     sys.exit(
-                        f"{name} is published by both {claimant} and {repo} - the channel is a "
-                        f"flat directory and can serve only one file of that name, so there is "
-                        f"no way to choose. Rename the package in one of them."
+                        f"{name} is published by both {claimant} and {repo} - the {directory} "
+                        f"directory is flat and can serve only one file of that name, so there "
+                        f"is no way to choose. Rename the package in one of them."
                     )
-                claimed_by[name] = repo
-                wanted[name] = asset["browser_download_url"]
-            with_debs += 1
-            if with_debs >= keep:
-                break
-        print(f"{repo}: API returned {len(releases)} release(s), {with_debs} with .deb assets selected")
-        if with_debs == 0:
+                claimed_by[directory][name] = repo
+                wanted[directory][name] = asset["browser_download_url"]
+            with_debs[directory] += 1
+        print(
+            f"{repo}: API returned {len(releases)} release(s); with .deb assets, "
+            f"{with_debs[MAIN]} full release(s) selected for main and "
+            f"{with_debs[TESTING]} pre-release(s) for testing"
+        )
+        if with_debs[MAIN] + with_debs[TESTING] == 0:
             empty.append(repo)
     return wanted, empty
 
@@ -308,9 +338,12 @@ def sync(wanted, dest, allow_file_urls=False):
 
 def main():
     """Parse arguments and sync the destination directory."""
-    parser = argparse.ArgumentParser(description="Sync .deb release assets into a flat directory.")
+    parser = argparse.ArgumentParser(description="Sync .deb release assets into two flat directories.")
     parser.add_argument("--repos-config", required=True, help="path to repos.yaml")
-    parser.add_argument("--dest", required=True, help="directory to sync into (must exist)")
+    parser.add_argument("--dest", required=True, help="directory to sync full releases into (must exist)")
+    # Required rather than defaulting to a subdirectory of --dest: pruning deletes from it, so
+    # the caller names it (SU.7.3), and a run that forgot it fails instead of guessing.
+    parser.add_argument("--testing-dest", required=True, help="directory to sync pre-releases into (must exist)")
     parser.add_argument(
         "--allow-file-urls",
         action="store_true",
@@ -327,12 +360,17 @@ def main():
             file=sys.stderr,
         )
 
-    if not os.path.isdir(args.dest):
-        sys.exit(f"destination is not a directory: {args.dest}")
+    for flag, path in (("--dest", args.dest), ("--testing-dest", args.testing_dest)):
+        if not os.path.isdir(path):
+            sys.exit(f"{flag} is not a directory: {path}")
+    # The same directory for both would have each sync prune the other's packages.
+    if os.path.realpath(args.dest) == os.path.realpath(args.testing_dest):
+        sys.exit(f"--dest and --testing-dest are the same directory: {args.dest}")
 
     wanted, empty = select_wanted(load_config(args.repos_config))
 
-    # Refuse if ANY configured repo came back with nothing, not only if every one did.
+    # Refuse if ANY configured repo came back with nothing, in either directory, not only if
+    # every one did.
     #
     # The check used to be global (`if not wanted`), which is the same thing while exactly one
     # repo is configured and silently stops being safe the moment a second is added: repo A
@@ -345,18 +383,26 @@ def main():
     # HTTP 200 with an empty array intermittently - roughly one call in eight succeeded - so a
     # single unlucky call, rather than a sustained outage, is enough to hit it.
     #
+    # A repo is counted across both directories, because a repo with no full releases, such as
+    # a project still at 0.x, or with no pre-releases, legitimately yields nothing for one of
+    # them. Counting each directory separately would refuse every run once such a repo was
+    # listed. The cost: a fault that drops only one kind of release, say every pre-release,
+    # is not caught here and prunes that directory.
+    #
     # The trade-off, deliberately taken: a repo added to repos.yaml before it has published a
     # .deb blocks every run until it does. That is the documented onboarding order anyway
     # (attach the .deb first, then add the entry), it fails loudly naming the repo, and the
     # alternative is pruning someone's packages on a transient API fault.
     if empty:
-        have = [f for f in os.listdir(args.dest) if f.endswith(".deb")]
+        have = len([f for f in os.listdir(args.dest) if f.endswith(".deb")])
+        have_testing = len([f for f in os.listdir(args.testing_dest) if f.endswith(".deb")])
         sys.exit(
-            f"no .deb assets selected from {', '.join(empty)} - refusing to prune the "
-            f"destination, which currently holds {len(have)} .deb file(s)"
+            f"no .deb assets selected from {', '.join(empty)} - refusing to prune, while the "
+            f"main directory holds {have} .deb file(s) and the testing directory {have_testing}"
         )
 
-    sync(wanted, args.dest, args.allow_file_urls)
+    sync(wanted[MAIN], args.dest, args.allow_file_urls)
+    sync(wanted[TESTING], args.testing_dest, args.allow_file_urls)
 
 
 if __name__ == "__main__":

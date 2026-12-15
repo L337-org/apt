@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 
-# Regenerate the flat APT repo index in the current working directory.
+# Regenerate the flat APT repo index in the current working directory, from the .deb files
+# directly in it.
+#
+# Usage: build-index.sh [--suite SUITE --label LABEL]
+#
+# The served tree holds two flat repositories: the main one at its root, and the testing one in
+# testing/. Run this once in each. Suite and Label go into Release, so apt and unattended-upgrades
+# can tell the testing repository from the main one. The main one carries neither and must keep
+# it that way: apt refuses `apt update` on a repository whose Release changes its Label or Suite
+# until the user accepts the change by hand, so adding them would break every existing install.
 #
 # Signing is deliberately NOT done here. The publishing run calls this and then signs
 # Release with the APT key; the pull-request dry run calls this alone, so it exercises
@@ -8,10 +17,44 @@
 
 set -euo pipefail
 
+suite=
+label=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --suite) suite=${2:?--suite needs a value}; shift 2 ;;
+        --label) label=${2:?--label needs a value}; shift 2 ;;
+        *) echo "::error::build-index.sh: unknown argument '$1'; expected --suite SUITE --label LABEL" >&2; exit 2 ;;
+    esac
+done
+if { [ -n "$suite" ] && [ -z "$label" ]; } || { [ -z "$suite" ] && [ -n "$label" ]; }; then
+    echo "::error::build-index.sh: --suite and --label go together, so that the testing repository is never told apart by one alone" >&2
+    exit 2
+fi
+
+tmpdir=${TMPDIR:-/tmp}
+tmpdir=${tmpdir%/}
+work=$(mktemp -d "$tmpdir/build-index.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+# Both generators walk the whole tree below the directory they are given, so run here at the
+# root they would index testing/ as well: its packages would reach every user of the main
+# repository, and the main Release would carry testing/Release, whose Date: changes on every
+# run, so every run would publish. Each therefore runs in a scratch directory holding only what
+# belongs to this repository: symbolic links to the .deb files here, which dpkg-scanpackages
+# follows, and copies of the two index files. Filename: stays ./<name>.deb, as served.
+debs="$work/debs"
+mkdir "$debs"
+for deb in ./*.deb; do
+    [ -e "$deb" ] || continue  # no .deb at all: the glob is left as written
+    ln -s "$PWD/${deb#./}" "$debs/"
+done
+
 # --multiversion: without it dpkg-scanpackages emits only the newest version of each
 # package, so repos.yaml's keep_last_n would store several .deb files while the index
 # advertised just one - leaving the rest present on disk but uninstallable.
-dpkg-scanpackages --multiversion . /dev/null > Packages
+# An empty repository gives an empty Packages, which apt reads as offering nothing: right for a
+# testing repository with no pre-releases in it.
+(cd "$debs" && dpkg-scanpackages --multiversion . /dev/null) > Packages
 
 # -n omits the input filename and mtime from the gzip header. Without it Packages.gz
 # differs byte-for-byte on every run even when Packages is identical, because the header
@@ -19,8 +62,9 @@ dpkg-scanpackages --multiversion . /dev/null > Packages
 # where there is none.
 gzip -9nc Packages > Packages.gz
 
-# Nothing named Release may exist in this directory while apt-ftparchive scans it, and its
-# output must not land here either.
+# Nothing named Release may exist in the directory apt-ftparchive scans, and its output must
+# not land there either. Scanning the scratch directory, which holds only the two index files,
+# keeps both true; the history below is why it matters.
 #
 # apt-ftparchive's default pattern list for `release` includes "Release" itself. That is
 # right for a dists/ layout, where the per-component Release files below the one being
@@ -37,12 +81,15 @@ gzip -9nc Packages > Packages.gz
 # If apt-ftparchive fails, set -e stops the script with no Release in place. That is the safe
 # direction: the caller aborts, so nothing signs or publishes a partial index.
 rm -f Release
-tmpdir=${TMPDIR:-/tmp}
-tmpdir=${tmpdir%/}
-release_tmp=$(mktemp "$tmpdir/build-index-release.XXXXXX")
-trap 'rm -f "$release_tmp"' EXIT
-apt-ftparchive release . > "$release_tmp"
-mv "$release_tmp" Release
+index="$work/index"
+mkdir "$index"
+cp Packages Packages.gz "$index/"
+release_options=()
+if [ -n "$suite" ]; then
+    release_options=(-o "APT::FTPArchive::Release::Suite=$suite" -o "APT::FTPArchive::Release::Label=$label")
+fi
+(cd "$index" && apt-ftparchive "${release_options[@]}" release .) > "$work/Release"
+mv "$work/Release" Release
 # mktemp creates the file 0600 and mv preserves that. Only the executable bit reaches git, so
 # this does not change what gets published, but the served tree should not depend on that.
 chmod 644 Release

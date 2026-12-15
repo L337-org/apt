@@ -265,15 +265,18 @@ jobs:
 
       - name: Sync .deb files into a scratch directory
         run: |
-          mkdir -p scratch
-          python3 main/scripts/sync-debs.py --repos-config main/repos.yaml --dest scratch
+          mkdir -p scratch/testing
+          python3 main/scripts/sync-debs.py --repos-config main/repos.yaml \
+            --dest scratch --testing-dest scratch/testing
 
       - name: Copy in templates (CNAME, keyrings, index.html, README)
         run: cp -a main/templates/. scratch/
 
-      - name: Regenerate the index (unsigned)
+      - name: Regenerate the indexes (unsigned)
         working-directory: scratch
-        run: ../main/scripts/build-index.sh
+        run: |
+          ../main/scripts/build-index.sh
+          (cd testing && ../../main/scripts/build-index.sh --suite testing --label "L337 testing")
 
       - name: The generated index must list at least one package record
         working-directory: scratch
@@ -294,3 +297,22 @@ jobs:
             exit 1
           fi
           echo "Index lists ${records} package record(s) covering ${names} distinct package name(s)."
+
+      - name: Each index lists only its own directory's packages
+        working-directory: scratch
+        run: |
+          # dpkg-scanpackages walks every directory below the one it scans, so a regression
+          # in build-index.sh would put testing/'s pre-releases in the main index, where every
+          # user would get them. Checked against the real generator here, since the suite
+          # stubs it. The testing index may legitimately be empty, so it is only reported.
+          for dir in . testing; do
+            bad=$(awk -v dir="$dir" '/^Filename: / {
+                    name = substr($2, 3)
+                    if (substr($2, 1, 2) != "./" || index(name, "/") || system("test -f \"" dir "/" name "\"")) print $2
+                  }' "$dir/Packages")
+            if [ -n "$bad" ]; then
+              echo "::error::$dir/Packages lists files that are not .deb files directly in $dir: $bad" >&2
+              exit 1
+            fi
+            echo "$dir/Packages lists $(grep -c '^Package: ' "$dir/Packages" || true) package record(s), all in $dir."
+          done

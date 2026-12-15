@@ -2,9 +2,17 @@
 
 # Decide whether the published repo has anything worth committing.
 #
-# Run from inside the gh-pages working tree, AFTER build-index.sh has regenerated the
+# Run from inside the gh-pages working tree, AFTER build-index.sh has regenerated each
 # index. Prints "changed=true" or "changed=false" on stdout, and appends the same line to
 # $GITHUB_OUTPUT when that variable is set.
+#
+# Usage: detect-changes.sh [INDEX_DIR...]
+#
+# Each INDEX_DIR is a directory, relative to the tree's root, holding a flat repository's
+# generated index: "." for the main repository, "testing" for the testing one. The default is
+# "." alone. Every rule below applies to each directory's index files in the same way; a
+# directory not named has its index files compared as plain files, whose Date: churn would
+# then publish every run.
 #
 # Why this is not just `git status --porcelain`:
 #
@@ -60,7 +68,32 @@
 
 set -euo pipefail
 
-VOLATILE=(Packages Packages.gz Release)
+if [ $# -eq 0 ]; then
+    set -- .
+fi
+index_dirs=("$@")
+
+# The path of an index file in a directory, as git names it: "Packages" at the root,
+# "testing/Packages" below it.
+index_path() {
+    local dir=${1%/} name=$2
+    if [ "$dir" = . ]; then
+        printf '%s' "$name"
+    else
+        printf '%s/%s' "${dir#./}" "$name"
+    fi
+}
+
+VOLATILE=()
+excludes=()
+for dir in "${index_dirs[@]}"; do
+    for name in Packages Packages.gz Release; do
+        VOLATILE+=("$(index_path "$dir" "$name")")
+    done
+    for name in Packages Packages.gz Release Release.gpg InRelease; do
+        excludes+=(":(exclude)$(index_path "$dir" "$name")")
+    done
+done
 
 # One scratch directory for the comparison files, removed by a single trap.
 #
@@ -91,16 +124,27 @@ reason=""
 #    changed=false. A brand new release would then never be published, silently. Ambient
 #    git config must not be able to decide whether a package reaches users, so the flag is
 #    passed explicitly rather than relying on the default.
-status=$(git status --porcelain --untracked-files=all -- . \
-    ':(exclude)Packages' ':(exclude)Packages.gz' ':(exclude)Release' \
-    ':(exclude)Release.gpg' ':(exclude)InRelease')
+status=$(git status --porcelain --untracked-files=all -- . "${excludes[@]}")
 if [ -n "$status" ]; then
     changed=true
     reason="package or template changes"
 fi
 
+# 1b. An index file that HEAD does not hold at all, as on the first run after a repository
+#     directory is added. Steps 2 and 3 would compare it against nothing, and an index with no
+#     packages, as a testing repository with no pre-releases has, can compare equal to nothing.
+for path in "${VOLATILE[@]}"; do
+    [ "$changed" = false ] || break
+    if ! git cat-file -e "HEAD:$path" 2>/dev/null; then
+        changed=true
+        reason="$path is new"
+    fi
+done
+
 # 2. The index content itself, compared order-insensitively.
-if [ "$changed" = false ]; then
+for dir in "${index_dirs[@]}"; do
+    [ "$changed" = false ] || break
+    packages=$(index_path "$dir" Packages)
     committed="$work/committed-packages"
     regenerated="$work/regenerated-packages"
     # No Packages in HEAD (first ever run) leaves the file empty, so any generated index
@@ -112,30 +156,32 @@ if [ "$changed" = false ]; then
     # sorts of identical content could then differ byte-for-byte, reporting a change that
     # does not exist and publishing an identical repo every hour. Debian index files carry
     # exactly the kind of lines that invites: checksum entries indented by a space.
-    git show HEAD:Packages 2>/dev/null | LC_ALL=C sort > "$committed" || : > "$committed"
-    LC_ALL=C sort Packages > "$regenerated"
+    git show "HEAD:$packages" 2>/dev/null | LC_ALL=C sort > "$committed" || : > "$committed"
+    LC_ALL=C sort "$packages" > "$regenerated"
     if ! cmp -s "$committed" "$regenerated"; then
         changed=true
-        reason="index content changed"
+        reason="index content changed in $packages"
     fi
-fi
+done
 
 # 3. Release itself, ignoring the parts of it that churn without meaning anything. This is
 #    what catches a change to how the index is generated when no package and no template
 #    moved: the fix that stopped apt-ftparchive hashing a partially-written Release into its
 #    own output altered nothing else in the tree, and so was invisible to steps 1 and 2.
-if [ "$changed" = false ]; then
+for dir in "${index_dirs[@]}"; do
+    [ "$changed" = false ] || break
+    release=$(index_path "$dir" Release)
     committed_release="$work/committed-release"
     regenerated_release="$work/regenerated-release"
     # As above, no Release in HEAD leaves the file empty and any generated one counts.
-    git show HEAD:Release 2>/dev/null | release_signal > "$committed_release" \
+    git show "HEAD:$release" 2>/dev/null | release_signal > "$committed_release" \
         || : > "$committed_release"
-    release_signal < Release > "$regenerated_release"
+    release_signal < "$release" > "$regenerated_release"
     if ! cmp -s "$committed_release" "$regenerated_release"; then
         changed=true
-        reason="generated Release changed"
+        reason="generated $release changed"
     fi
-fi
+done
 
 if [ "$changed" = false ]; then
     # Only the unavoidable Date: churn in Release. Put the generated files back so the

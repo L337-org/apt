@@ -20,12 +20,22 @@
 <pre>curl -fsSL https://apt.l337.org/l337-apt.gpg | sudo tee /usr/share/keyrings/l337-apt.gpg >/dev/null
 echo "deb [signed-by=/usr/share/keyrings/l337-apt.gpg] https://apt.l337.org/ ./" | sudo tee /etc/apt/sources.list.d/l337-apt.list
 sudo apt update</pre>
+<p>
+  Pre-releases are in a separate repository, for those who opt in. Add it beside the one above,
+  and apt takes a pre-release while it is the newest version, and the final release once it is
+  published:
+</p>
+<pre>echo "deb [signed-by=/usr/share/keyrings/l337-apt.gpg] https://apt.l337.org/testing/ ./" | sudo tee /etc/apt/sources.list.d/l337-apt-testing.list
+sudo apt update</pre>
 <p>Packages currently published here:</p>
 <ul>
   <li><a href="https://github.com/L337-org/johomu">johomu</a> - see its
       <a href="https://github.com/L337-org/johomu#readme">README</a> for setup and its
       <a href="https://github.com/L337-org/johomu/releases">Releases page</a> for notes
       and direct <code>.deb</code> downloads.</li>
+  <li><a href="https://github.com/L337-org/quaffed">quaffed</a> - pre-releases only, until 1.0, so
+      in the testing repository; see its
+      <a href="https://github.com/L337-org/quaffed#readme">README</a>.</li>
 </ul>
 <p>
   This repository is managed by

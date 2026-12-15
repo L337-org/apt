@@ -5,6 +5,17 @@ Deep detail behind the summaries in [../AGENTS.md](../AGENTS.md). Read this befo
 
 ### `scripts/build-index.sh`
 
+**Two repositories in one tree.**  The root is the main repository and `testing/` the testing one,
+each flat, each with its own index; the script runs once in each.  Both generators walk every
+directory below the one they are given, so each runs in a scratch directory: `dpkg-scanpackages`
+over symbolic links to the current directory's `.deb` files (it follows them, and `Filename:` stays
+`./<name>.deb`), `apt-ftparchive release` over copies of `Packages` and `Packages.gz`.  Run at the
+root without that, the main index would offer `testing/`'s pre-releases to every user, and the
+main `Release` would list `testing/Release`, whose `Date:` makes every run publish.  `testing/` is
+built with `--suite testing --label "L337 testing"`, which apt and unattended-upgrades match on.
+The main `Release` carries neither and **must not gain them**: apt refuses `apt update` on a
+repository whose `Release` changes its `Label` or `Suite` until each user accepts it by hand.
+
 `dpkg-scanpackages --multiversion .` - the `--multiversion` flag matters because `repos.yaml`'s
 `keep_last_n` retains several `.deb`s per package; without it the index would advertise only the
 newest, leaving older ones present on disk but uninstallable. `gzip -9nc` (`-n` omits the
@@ -13,7 +24,7 @@ matters to change detection. `apt-ftparchive release .` produces `Release`, whic
 reproducible - it stamps a `Date:` field on every run - a fact `detect-changes.sh` has to work
 around.
 
-`Release` is generated via a temporary file **outside** the served tree, with any existing
+`Release` is generated in a scratch directory **outside** the served tree, with any existing
 `Release` deleted first - deliberately, not incidentally. `apt-ftparchive`'s default pattern list
 for `release` includes `Release` itself (right for a `dists/` layout, where the per-component
 `Release` files below the one being generated do belong in it; wrong for a flat repo, where the
@@ -39,7 +50,10 @@ quietly shrinks.
 
 ### `scripts/detect-changes.sh`
 
-Decides whether there's anything worth committing, run after the index is regenerated. Plain
+Decides whether there's anything worth committing, run after the indexes are regenerated, with
+the index directories as arguments (`. testing`).  Every rule below applies to each directory's
+index files; an index file HEAD does not hold yet, as on the first run with `testing/`, counts as
+a change, since an empty `Packages` compares equal to a missing one. Plain
 `git status` doesn't work: `Release`'s `Date:` churns every run regardless of real change, and
 `Packages` stanza order can vary with directory traversal without the content differing. So it
 excludes `Packages`/`Packages.gz`/`Release` from the general diff and compares the first two of
