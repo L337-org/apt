@@ -21,6 +21,29 @@ Description: Collects data from smart home / energy devices and writes it to Inf
  mosquitto-clients, for verifying the setup) are suggested rather than
  depended on, since the broker may equally run on a different host.
 
+Package: johomu
+Version: 8.0.0~rc2
+Architecture: all
+Maintainer: Gavin Lucas
+Depends: adduser, debconf (>= 0.5), python3 (>= 3.11), python3 (<< 3.31)
+Recommends: rsyslog, logrotate
+Suggests: mosquitto, mosquitto-clients
+Filename: ./johomu_8.0.0.rc2_all.deb
+Size: 23682516
+MD5sum: b8d2dfecb63ba2408b93aca6191b6150
+SHA1: fe73094e23dfe2878e37055e8d882b552f89be23
+SHA256: d95e5c85de2c6da4fe33b89a0c89d0d0442cd5f14eefc52a842c58ff8c230dd9
+Section: utils
+Priority: optional
+Description: Collects data from smart home / energy devices and writes it to InfluxDB
+ johomu polls Hue, MyEnergi, Octopus, Open-Meteo, National Grid Carbon
+ Intensity, Nuki smart locks (via MQTT) and Speedtest sources and writes the
+ results to InfluxDB using the line protocol, for visualisation in Grafana.
+ .
+ The Nuki source needs an MQTT broker on the local network - mosquitto (and
+ mosquitto-clients, for verifying the setup) are suggested rather than
+ depended on, since the broker may equally run on a different host.
+
 Package: quaffed
 Version: 0.1.0
 Architecture: amd64
@@ -67,6 +90,23 @@ Size: 2252
 MD5sum: 7b7959c313cb9d9666273a22bc0fda09
 SHA1: d41c3b36a794200b118f4b2de3365ce73b397271
 SHA256: 5c838ce6969c51cda25410afc22482fc41cf0f26eaa2025913b282274dbbb61a
+Section: oldlibs
+Priority: optional
+Description: transitional package: send-to-influx is now johomu
+ This package moves an existing installation to johomu, which copies its
+ configuration, credentials and state.  It can be purged once johomu is
+ running; purging it removes what was installed under the old name.
+
+Package: send-to-influx
+Version: 8.0.0~rc2
+Architecture: all
+Maintainer: Gavin Lucas
+Depends: johomu (>= 8.0.0~rc2)
+Filename: ./send-to-influx_8.0.0.rc2_all.deb
+Size: 2252
+MD5sum: a52f42feefab35ebd5158adc1e7aa1cb
+SHA1: 9cd5ce4a94a56843543c5d422b2283c3d68f6336
+SHA256: e526d504087d14a37f5ba2241323f72178bd89282f685f676762bd939c0013fc
 Section: oldlibs
 Priority: optional
 Description: transitional package: send-to-influx is now johomu
