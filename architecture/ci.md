@@ -22,7 +22,7 @@ since a new job name is not a required check.
 
 ### `.github/workflows/aggregate.yaml` - the publishing run
 
-Runs on `workflow_dispatch`, which producing projects' releases send through the `apt-publish`
+Runs on `workflow_dispatch`, which producing projects' releases send through the `publish-artefact`
 App, hourly as a fallback (`cron: "17 * * * *"`), in the `publish` environment, whose secrets are
 the signing keys and which only `main` may use, with `concurrency.group: aggregate`
 (`cancel-in-progress: false`, so a slow run is waited out rather than aborted mid-publish; a run
@@ -220,7 +220,7 @@ them.  `scripts/check-aggregate-pins.sh` enforces this in the `action-pins` job.
 
 ### No workflow that can be dispatched takes inputs
 
-**No `workflow_dispatch` trigger here declares inputs,** because the `apt-publish` App's token,
+**No `workflow_dispatch` trigger here declares inputs,** because the `publish-artefact` App's token,
 held by producing projects, has `actions: write` here, which can dispatch any workflow with any
 inputs it declares.  `scripts/check-dispatch-inputs.py` enforces this in the `action-pins` job,
 reading each workflow with PyYAML.  It is one of the rules the README's *What a leaked key can do*

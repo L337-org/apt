@@ -34,8 +34,8 @@ The aggregator *pulls* `.deb` release assets from other repos rather than having
 Release assets on public repos are anonymously downloadable, so **no credential that can write here
 exists outside this repository** — producing projects never push to this repo, and this repo
 pushes only to its own `gh-pages` with its own default `GITHUB_TOKEN`.  Their releases start
-`aggregate.yaml` with a token from the `apt-publish` GitHub App that can start a workflow here but
-not push.  The signing keys are secrets of the `publish` environment, which only `main` may use,
+`aggregate.yaml` with a token from the `publish-artefact` GitHub App that can start a workflow here
+but not push.  The signing keys are secrets of the `publish` environment, which only `main` may use,
 and no workflow here that can be dispatched may take inputs (`scripts/check-dispatch-inputs.py`);
 the README's *Starting a run from a release* says why both matter and covers the App. Onboarding a
 new project: attach a `.deb` to its GitHub Release, add one entry to `repos.yaml`, and, if its

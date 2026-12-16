@@ -41,10 +41,11 @@ A producing project's release starts `aggregate.yaml` once its packages are atta
 dispatch inputs of the shared `release-attach` action, whose README describes them.  Without it,
 a release waits for the hourly schedule, which GitHub runs late or skips under load.
 
-- **The credential is the `apt-publish` GitHub App.**  It must be installed on this repository
-  only, with the single repository permission *Actions: read and write*.  Its ID and private key
-  are the organisation secrets `APT_PUBLISH_APP_ID` and `APT_PUBLISH_PRIVATE_KEY`, which must be
-  shared only with the repositories that start this workflow.  `release-attach`'s README says
+- **The credential is the `publish-artefact` GitHub App.**  It must be installed only on
+  this repository and [L337-org/dnf](https://github.com/L337-org/dnf), which serves the RPM packages,
+  with the single repository permission *Actions: read and write*.  Its ID and private key are the
+  organisation secrets `PUBLISH_ARTEFACT_APP_ID` and `PUBLISH_ARTEFACT_PRIVATE_KEY`, which must be
+  shared only with the repositories that start either one's workflow.  `release-attach`'s README says
   what token each release mints from them.
 - **What a leaked key can do.**  Push, no.  It can start, cancel or disable this repository's
   workflows and delete their runs, so it can stop publishing.  It can also dispatch a workflow at
@@ -62,7 +63,7 @@ a release waits for the hourly schedule, which GitHub runs late or skips under l
     days, so a leaked key can re-publish with any `main` of the last 30 days, built from the
     releases that exist at the time.  Rotating the key ends it.
 - **Rotating the key**: in the App's settings, generate a new private key, replace the
-  `APT_PUBLISH_PRIVATE_KEY` secret's value with it, and delete the old key.
+  `PUBLISH_ARTEFACT_PRIVATE_KEY` secret's value with it, and delete the old key.
 - **Setting up the `publish` environment**, which nothing in this repository can create or
   check:
   1. In the repository's settings, create the environment `publish`, and under *Deployment
@@ -83,7 +84,7 @@ a release waits for the hourly schedule, which GitHub runs late or skips under l
 1. Make the project's release workflow attach its `.deb` to the GitHub Release.  A release marked
    pre-release goes to `testing/`, and any other to the main repository.
 2. Add one entry to `repos.yaml` here, once the project has published a `.deb`, either kind.
-3. To have its releases start the aggregator, share the two `APT_PUBLISH_*` organisation secrets
+3. To have its releases start the aggregator, share the two `PUBLISH_ARTEFACT_*` organisation secrets
    with it and pass the dispatch inputs to `release-attach` in its release workflow.  Without
    that, its releases wait for the hourly schedule.
 4. Its packages appear once a run has happened (or press *Run workflow*): full releases at
