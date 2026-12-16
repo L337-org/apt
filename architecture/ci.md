@@ -60,7 +60,7 @@ consecutive hourly runs failed unnoticed during a GitHub incident. Rejected beca
 worth as much as its visibility, and the maintainer does not routinely watch **this** repo's issues,
 whereas GitHub's own workflow-failure notification does reach them - so filing one would be strictly
 less visible than the alert that already exists, while adding `issues: write` to a workflow that
-holds both signing keys. The louder channel is Slack: `report-failures.yaml` posts a failed scheduled
+holds both signing keys. The louder channel is Slack: `report-failures.yaml` posts a failed
 run, below, from a separate workflow that holds neither key.
 
 ### `.github/workflows/premerge.yaml` - the PR gate
@@ -188,14 +188,17 @@ as advertising no packages.
 A watcher for the shared Slack reporter in `L337-org/github-workflows`, at its major-version
 tag.
 `workflow_run` starts it when a workflow in its `workflows:` list completes, and it asks the
-reporter for runs started by a schedule, a push, a release or a pull request, since a failing
-pull request run's page is easy to miss.  A run started by hand, or a review asked for by
-comment, is left out on purpose: whoever started it is watching.  **Accepted limitation:** a run
-a producing project's release starts is a dispatch too, so its failure is not posted, and GitHub
-notifies the App that started it, which is nobody.  The next scheduled run is posted if the
-failure persists, and the release workflow's own log links the run it started.  Which of those runs are
-posted, and what happens when a post fails, is in that repository's README; it is not
-restated here because it would drift.
+reporter for runs started by:
+
+- a schedule, a push or a release;
+- a pull request, since a failing run's page is easy to miss;
+- a dispatch, since that is how a producing project's release starts the aggregator, and GitHub
+  notifies only the App that started it, which is nobody.  A run started by hand is a dispatch too,
+  so its failure is posted although somebody is watching.
+
+A review asked for by comment is left out on purpose: whoever asked is watching.  What is posted for
+each, and what happens when a post fails, is in that repository's README; it is not restated here
+because it would drift.
 
 - **Adding a workflow.**  Give it a `name:` and add that name to `workflows:`, exactly as
   written, since GitHub matches on it.  The shared hygiene check enforces the list, so a rename
