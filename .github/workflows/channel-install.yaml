@@ -197,7 +197,11 @@ jobs:
                 # from elsewhere and this job would pass while never touching the channel - a
                 # false pass, which is worse than a false failure because nobody investigates it.
                 # --print-uris says exactly what apt would fetch, before anything is fetched.
-                uris=$(apt-get install --print-uris -y "$pkg" 2>/dev/null || true)
+                #
+                # --reinstall here and below, because the main repository is installed first and
+                # its final release is newer than the pre-release testing still holds.  The
+                # package is then already installed, and apt would fetch nothing at all.
+                uris=$(apt-get install --reinstall --print-uris -y "$pkg" 2>/dev/null || true)
                 # Either repository counts: with both lines, a pre-release older than a final
                 # release, as an rc is once its release is out, resolves to the main one.
                 if ! printf %s "$uris" | grep -F "apt.l337.org" | grep -qF "/${pkg}_"; then
@@ -207,7 +211,7 @@ jobs:
                   exit 1
                 fi
 
-                apt-get install -y -qq "$pkg" >/dev/null
+                apt-get install --reinstall -y -qq "$pkg" >/dev/null
 
                 # The installed version must be the one the channel advertised. This is the check
                 # that catches a channel serving something other than what its index claims -
