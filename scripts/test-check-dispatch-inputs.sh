@@ -41,7 +41,6 @@ expect PASS list-form <<<$'on: [push, workflow_dispatch]'
 expect PASS string-form <<<$'on: workflow_dispatch'
 expect FAIL unparseable <<<$'on:\n  workflow_dispatch:\n    inputs: [unclosed'
 
-
 # A workflow with no dispatch trigger at all must not read as a pass.
 expect FAIL no-dispatch <<<$'on:\n  push:'
 

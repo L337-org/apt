@@ -55,12 +55,26 @@ a release waits for the hourly schedule, which GitHub runs late or skips under l
     `aggregate.yaml`'s job declares it, and GitHub enforces the branch policy whatever another
     branch's copy of the workflow says.
   - No workflow that can be dispatched may declare inputs; `scripts/check-dispatch-inputs.py`
-    fails the premerge checks if one does.
+    fails the premerge checks if one does.  It sees only `main`'s workflows; one on another
+    branch could declare inputs, and gets no keys because of the environment, which is the
+    guard that holds for every ref.
   - **Accepted limitation:** a re-run replays its original commit, and GitHub allows one for 30
     days, so a leaked key can re-publish with any `main` of the last 30 days, built from the
     releases that exist at the time.  Rotating the key ends it.
 - **Rotating the key**: in the App's settings, generate a new private key, replace the
   `APT_PUBLISH_PRIVATE_KEY` secret's value with it, and delete the old key.
+- **Setting up the `publish` environment**, which nothing in this repository can create or
+  check:
+  1. In the repository's settings, create the environment `publish`, and under *Deployment
+     branches and tags* allow only the branch `main`.  An environment a workflow names that does
+     not exist is created on first use with no branch policy at all.
+  2. Add `APT_GPG_PRIVATE_KEY` and `CI_COMMIT_SIGNING_KEY` to it, each the base64 of the
+     exported secret key, as `aggregate.yaml` decodes them.
+  3. After a run has published from it, delete the repository-level copies: a repository
+     secret stays readable from any ref.
+  4. Verify: `gh api repos/L337-org/apt/environments/publish/deployment-branch-policies` lists
+     only `main`; `gh api repos/L337-org/apt/environments/publish/secrets` lists both keys; and
+     `gh api repos/L337-org/apt/actions/secrets` lists neither.
 - **If a release's start fails**, its packages are already attached: press *Run workflow* here,
   or let the schedule pick it up.
 
