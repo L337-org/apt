@@ -11,8 +11,10 @@ turn the `cancelled` conclusion a `timeout-minutes` kill produces into a `failur
 unattended hang notifies and shows up in a failed-run sweep instead of passing unseen.
 
 It is safe in these two workflows **because** both set `cancel-in-progress: false`: nothing
-supersedes them, so the only routes to `cancelled` are the timeout and a human pressing cancel, and
-both deserve a notification on a run nobody is watching. `premerge.yaml` deliberately has **no**
+cancels a run in progress, so for a run that started, the routes to `cancelled` are the timeout
+and someone pressing cancel, and both deserve a notification on a run nobody is watching.  A run
+still pending when another is queued is replaced before it starts; whether the guard job then
+runs and reports it has not been observed. `premerge.yaml` deliberately has **no**
 equivalent - `cancel-in-progress: true` there means a superseded re-push cancels routinely, so the
 guard would fire on ordinary PR activity; a cancelled premerge run also blocks the merge in front
 of a human, which is the notification. Adding it there would need the ruleset updating too, since a
@@ -21,7 +23,8 @@ new job name is not a required check.
 ### `.github/workflows/aggregate.yaml` - the publishing run
 
 Runs on `workflow_dispatch`, which producing projects' releases send through the `apt-publish`
-App, hourly as a fallback (`cron: "17 * * * *"`), with `concurrency.group: aggregate`
+App, hourly as a fallback (`cron: "17 * * * *"`), in the `publish` environment, whose secrets are
+the signing keys and which only `main` may use, with `concurrency.group: aggregate`
 (`cancel-in-progress: false`, so a slow run is waited out rather than aborted mid-publish; a run
 queued behind it replaces any already pending, which loses nothing, since every run pulls every
 release). Steps, in order:
@@ -183,7 +186,10 @@ tag.
 `workflow_run` starts it when a workflow in its `workflows:` list completes, and it asks the
 reporter for runs started by a schedule, a push, a release or a pull request, since a failing
 pull request run's page is easy to miss.  A run started by hand, or a review asked for by
-comment, is left out on purpose: whoever started it is watching.  Which of those runs are
+comment, is left out on purpose: whoever started it is watching.  **Accepted limitation:** a run
+a producing project's release starts is a dispatch too, so its failure is not posted, and GitHub
+notifies the App that started it, which is nobody.  The next scheduled run is posted if the
+failure persists, and the release workflow's own log links the run it started.  Which of those runs are
 posted, and what happens when a post fails, is in that repository's README; it is not
 restated here because it would drift.
 
@@ -212,6 +218,6 @@ them.  `scripts/check-aggregate-pins.sh` enforces this in the `action-pins` job.
 
 **No `workflow_dispatch` trigger here declares inputs,** because the `apt-publish` App's token,
 held by producing projects, has `actions: write` here, which can dispatch any workflow with any
-inputs it declares.  `scripts/check-dispatch-inputs.sh` enforces this in the `action-pins` job.  A
-workflow that needs inputs is a design change: the README's claim that a leaked key cannot change
-what is published depends on this.
+inputs it declares.  `scripts/check-dispatch-inputs.py` enforces this in the `action-pins` job,
+reading each workflow with PyYAML.  It is one of the rules the README's *What a leaked key can do*
+depends on; the other is the `publish` environment, which GitHub holds, not this repository.

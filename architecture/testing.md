@@ -66,6 +66,6 @@ pass; the cases are in the script.  Run by the `action-pins` premerge job.
 
 ### `scripts/test-check-dispatch-inputs.sh`
 
-Runs `check-dispatch-inputs.sh` over fixture workflows and this repository's own, so the guard is
+Runs `check-dispatch-inputs.py` over fixture workflows and this repository's own, so the guard is
 shown to refuse as well as pass; the cases are in the script.  Run by the `action-pins` premerge
 job.

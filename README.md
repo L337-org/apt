@@ -13,7 +13,8 @@ fallback, and on demand via *Run workflow*. Each run:
    and the newest `keep_last_n_testing` releases marked pre-release that carry a `.deb` asset. Release assets on public repos are anonymously
    downloadable, so **no credential that can write here exists outside this repository** -
    producing projects never push here, and this workflow pushes only to its own `gh-pages` with
-   its own `GITHUB_TOKEN`.  The one credential they hold can only start this workflow (below).
+   its own `GITHUB_TOKEN`.  The one credential they hold can start this workflow but not push
+   (below).
 2. Downloads missing `.deb`s, full releases to the root and pre-releases to `testing/`, prunes
    ones that fell out of their window, and copies in the static files from `templates/` (`CNAME`,
    `index.html`, `README.md`, the public keyrings).
@@ -40,17 +41,24 @@ A producing project's release starts `aggregate.yaml` once its packages are atta
 dispatch inputs of the shared `release-attach` action, whose README describes them.  Without it,
 a release waits for the hourly schedule, which GitHub runs late or skips under load.
 
-- **The credential is the `apt-publish` GitHub App**, owned by the organisation and administered
-  by its owners.  It must stay installed on this repository only, with the single repository
-  permission *Actions: read and write*, and no events.  Its ID and private key are the
-  organisation secrets `APT_PUBLISH_APP_ID` and `APT_PUBLISH_PRIVATE_KEY`, shared only with the
-  repositories that use them.
-- **It cannot publish.**  Each release mints a token for this repository alone with
-  `actions: write` alone.  That can start, cancel or disable this repository's workflows and
-  delete their runs, but not push, so what is published is still decided here.  It can also
-  dispatch any workflow here with any inputs it declares, so none may declare any:
-  `scripts/check-dispatch-inputs.sh` fails the premerge checks if one does.  A leaked key can
-  stop publishing, by disabling or cancelling the aggregator, but not change what it publishes.
+- **The credential is the `apt-publish` GitHub App.**  It must be installed on this repository
+  only, with the single repository permission *Actions: read and write*.  Its ID and private key
+  are the organisation secrets `APT_PUBLISH_APP_ID` and `APT_PUBLISH_PRIVATE_KEY`, which must be
+  shared only with the repositories that start this workflow.  `release-attach`'s README says
+  what token each release mints from them.
+- **What a leaked key can do.**  Push, no.  It can start, cancel or disable this repository's
+  workflows and delete their runs, so it can stop publishing.  It can also dispatch a workflow at
+  any branch or tag, with any inputs it declares, and re-run a past run.  Three rules keep those
+  from changing what is published:
+  - The signing keys, `APT_GPG_PRIVATE_KEY` and `CI_COMMIT_SIGNING_KEY`, must be secrets of the
+    `publish` environment, never of the repository, and that environment must allow only `main`.
+    `aggregate.yaml`'s job declares it, and GitHub enforces the branch policy whatever another
+    branch's copy of the workflow says.
+  - No workflow that can be dispatched may declare inputs; `scripts/check-dispatch-inputs.py`
+    fails the premerge checks if one does.
+  - **Accepted limitation:** a re-run replays its original commit, and GitHub allows one for 30
+    days, so a leaked key can re-publish with any `main` of the last 30 days, built from the
+    releases that exist at the time.  Rotating the key ends it.
 - **Rotating the key**: in the App's settings, generate a new private key, replace the
   `APT_PUBLISH_PRIVATE_KEY` secret's value with it, and delete the old key.
 - **If a release's start fails**, its packages are already attached: press *Run workflow* here,

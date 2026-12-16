@@ -33,6 +33,12 @@ jobs:
     # file converts that cancellation into a real failure, which is what actually
     # makes the hang reportable.
     timeout-minutes: 15
+    # The signing keys are secrets of this environment, which only main may use.  A
+    # dispatch names its ref, and the apt-publish App's token, held by other
+    # repositories, can dispatch this workflow at any branch or tag here; GitHub
+    # enforces the environment's branch policy whatever that ref's copy of this file
+    # says, so older or unreviewed code on another branch never gets the keys.
+    environment: publish
     env:
       APT_GNUPGHOME: /tmp/gnupg-apt
       COMMIT_SIGNING_GNUPGHOME: /tmp/gnupg-commit
@@ -155,9 +161,10 @@ jobs:
   # that gap - it turns the cancellation into a real failure, so the run notifies and
   # shows up as failed like any other.
   #
-  # Safe here because `cancel-in-progress: false` above means nothing supersedes this
-  # workflow: the only routes to `cancelled` are the timeout and a human pressing
-  # cancel, and on an unattended scheduled publisher both are worth being told about.
+  # Safe here because `cancel-in-progress: false` above means nothing cancels a run
+  # in progress: the routes to `cancelled` for a run that started are the timeout and
+  # someone pressing cancel, and on an unattended publisher both are worth being told
+  # about.  A run still pending when another is queued is replaced and never starts.
   # `premerge.yaml` deliberately has no equivalent; see the note on its timeouts.
   report-cancelled-as-failure:
     name: Report a cancelled run as a failure

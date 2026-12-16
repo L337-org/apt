@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 
-# Tests scripts/check-dispatch-inputs.sh against fixture workflows, so the guard that keeps a
+# Tests scripts/check-dispatch-inputs.py against fixture workflows, so the guard that keeps a
 # dispatch from carrying inputs is shown to refuse, not only to pass.
 
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-CHECK="$SCRIPT_DIR/check-dispatch-inputs.sh"
+CHECK="$SCRIPT_DIR/check-dispatch-inputs.py"
 failures=0
 
 tmpdir=${TMPDIR:-/tmp}
@@ -34,6 +34,13 @@ expect PASS empty-map <<<$'on:\n  workflow_dispatch: {}'
 expect FAIL inputs <<<$'on:\n  workflow_dispatch:\n    inputs:\n      force:\n        type: boolean'
 expect FAIL inline-inputs <<<$'on:\n  workflow_dispatch: {inputs: {force: {type: boolean}}}'
 expect FAIL inputs-after-comment <<<$'on:\n  workflow_dispatch:\n    # why\n    inputs:\n      x: {}'
+expect FAIL quoted-key <<<$'on:\n  "workflow_dispatch":\n    inputs:\n      x: {}'
+expect FAIL quoted-on <<<$'"on":\n  workflow_dispatch:\n    inputs:\n      x: {}'
+expect FAIL one-line-flow <<<$'on: {workflow_dispatch: {inputs: {x: {}}}}'
+expect PASS list-form <<<$'on: [push, workflow_dispatch]'
+expect PASS string-form <<<$'on: workflow_dispatch'
+expect FAIL unparseable <<<$'on:\n  workflow_dispatch:\n    inputs: [unclosed'
+
 
 # A workflow with no dispatch trigger at all must not read as a pass.
 expect FAIL no-dispatch <<<$'on:\n  push:'
