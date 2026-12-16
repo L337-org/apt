@@ -62,6 +62,10 @@ a release waits for the hourly schedule, which GitHub runs late or skips under l
   - **Accepted limitation:** a re-run replays its original commit, and GitHub allows one for 30
     days, so a leaked key can re-publish with any `main` of the last 30 days, built from the
     releases that exist at the time.  Rotating the key ends it.
+  - **Accepted limitation:** one App starts both package repositories, so a key leaked from a project
+    that releases only RPMs can do all this here too.  An App for each would keep them apart, at the
+    cost of a second key to hold and rotate, and with these rules a leak can still only stop
+    publishing or repeat it.
 - **Rotating the key**: in the App's settings, generate a new private key, replace the
   `PUBLISH_ARTEFACT_PRIVATE_KEY` secret's value with it, and delete the old key.
 - **Setting up the `publish` environment**, which nothing in this repository can create or
