@@ -21,22 +21,22 @@ Description: Collects data from smart home / energy devices and writes it to Inf
  mosquitto-clients, for verifying the setup) are suggested rather than
  depended on, since the broker may equally run on a different host.
 
-Package: send-to-influx
-Version: 6.3
+Package: johomu
+Version: 8.0.1
 Architecture: all
 Maintainer: Gavin Lucas
-Depends: debconf (>= 0.5), python3 (>= 3.10), python3 (<< 3.31)
+Depends: adduser, debconf (>= 0.5), python3 (>= 3.11), python3 (<< 3.31)
 Recommends: rsyslog, logrotate
 Suggests: mosquitto, mosquitto-clients
-Filename: ./send-to-influx_6.3_all.deb
-Size: 33086866
-MD5sum: 79788613984f36e44e628f2e9ffd6553
-SHA1: 332a5b827ea2dd27a310a6d8b92ec1a1d96701c5
-SHA256: 5140e16f3ea0c18b5bd8feae403908bb1c085f2955f1564fd3d6d48bd89f604b
+Filename: ./johomu_8.0.1_all.deb
+Size: 26941858
+MD5sum: 06389eb22e9b6229b1c2a4c4f48e8a99
+SHA1: bab79649929ceb0d5398ff9bb8bb2d526fcaa6fc
+SHA256: ec034a76afc2369320699c026d6a705267c9e7a304c8cea10e2d3b9739315e11
 Section: utils
 Priority: optional
 Description: Collects data from smart home / energy devices and writes it to InfluxDB
- send-to-influx polls Hue, MyEnergi, Octopus, Open-Meteo, National Grid Carbon
+ johomu polls Hue, MyEnergi, Octopus, Open-Meteo, National Grid Carbon
  Intensity, Nuki smart locks (via MQTT) and Speedtest sources and writes the
  results to InfluxDB using the line protocol, for visualisation in Grafana.
  .
@@ -123,6 +123,23 @@ Size: 2248
 MD5sum: 9c426340bad18edb59967fa9fb4cf42c
 SHA1: 0012065f85f1a1ed18fd58ef859754ccc0fc2526
 SHA256: 0cf44418411fbd6576143200f9736af6882cae10dc313000b30028bc97ed5dcd
+Section: oldlibs
+Priority: optional
+Description: transitional package: send-to-influx is now johomu
+ This package moves an existing installation to johomu, which copies its
+ configuration, credentials and state.  It can be purged once johomu is
+ running; purging it removes what was installed under the old name.
+
+Package: send-to-influx
+Version: 8.0.1
+Architecture: all
+Maintainer: Gavin Lucas
+Depends: johomu (>= 8.0.1)
+Filename: ./send-to-influx_8.0.1_all.deb
+Size: 2248
+MD5sum: 5f5618049b1b53963c079e4f0fe5e0b0
+SHA1: 3686aab7fee401f2e9931374a76db8d0019de212
+SHA256: 9088fdced6b2790a41c0aa21005bc7baaf42096c0adfac1f298403200507069d
 Section: oldlibs
 Priority: optional
 Description: transitional package: send-to-influx is now johomu
