@@ -42,16 +42,16 @@
 #     excluding the file is there to absorb.
 #
 #   * Packages is compared as a sorted multiset of lines rather than byte-for-byte:
-#     identical lines in any order means an identical index. dpkg-scanpackages does in fact
-#     emit a deterministic order - it sorts by package name, then by version string, in
-#     dpkg's own scripts/dpkg-scanpackages.pl - so this is insurance against that changing,
-#     or against a different generator, rather than churn anyone has observed. An earlier
-#     version of this comment said the order followed directory traversal. It does not.
+#     identical lines in any order means an identical index. build-index.sh sorts the
+#     entries into one fixed order, so this is insurance against that being lost.
+#     dpkg-scanpackages alone does not give one: it sorts by package name, then by version
+#     string, and leaves one version built for two architectures in directory order.
 #
-#     That determinism is also what makes comparing Release's checksum entries safe. If the
-#     stanza order really did vary, Release's hash of Packages would vary with it, and
-#     comparing that hash would push an identical repo hourly - the very failure the multiset
-#     comparison exists to prevent. The hashes are nonetheless kept in the Release comparison
+#     That sort is also what makes comparing Release's checksum entries safe, and the
+#     multiset comparison does not stand in for it. When the stanza order varies, Release's
+#     hash of Packages varies with it, and comparing that hash publishes an identical repo:
+#     it did, for a package with two architectures, before build-index.sh sorted the
+#     entries. The hashes are nonetheless kept in the Release comparison
 #     deliberately: apt verifies Packages against the hashes in Release, so a wrong hash
 #     there breaks `apt update` for every client, and a fix for one has to publish
 #     immediately. Dropping the hash column would leave such a fix undetectable here,

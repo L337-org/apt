@@ -54,7 +54,30 @@ done
 # advertised just one - leaving the rest present on disk but uninstallable.
 # An empty repository gives an empty Packages, which apt reads as offering nothing: right for a
 # testing repository with no pre-releases in it.
-(cd "$debs" && dpkg-scanpackages --multiversion . /dev/null) > Packages
+#
+# The entries are then sorted by package, version and filename.  dpkg-scanpackages sorts by
+# package and version only, and leaves entries that tie, as one version built for two
+# architectures does, in the order the filesystem lists the files, which can differ from one
+# runner to the next.  Packages would then change with no package changing, and so would its
+# hash in Release, which detect-changes.sh takes as a reason to publish.  Comparing as bytes,
+# as dpkg-scanpackages does, leaves every entry that does not tie where it was.
+(cd "$debs" && dpkg-scanpackages --multiversion . /dev/null) | perl -e '
+    use strict;
+    use warnings;
+    local $/ = "";  # read one blank-line-separated entry at a time
+    my @entries;
+    while (my $text = <STDIN>) {
+        $text =~ s/\n+\z//;
+        my %field = $text =~ /^(Package|Version|Filename): (.*)$/mg;
+        my @key = map {
+            $field{$_} // die "::error::build-index.sh: no $_ field in this Packages entry:\n$text\n"
+        } qw(Package Version Filename);
+        push @entries, [$text, @key];
+    }
+    print "$_->[0]\n\n" for sort {
+        $a->[1] cmp $b->[1] or $a->[2] cmp $b->[2] or $a->[3] cmp $b->[3]
+    } @entries;
+' > Packages
 
 # -n omits the input filename and mtime from the gzip header. Without it Packages.gz
 # differs byte-for-byte on every run even when Packages is identical, because the header

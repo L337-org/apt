@@ -90,11 +90,11 @@ else
     echo "ok    Release restored, working tree clean"
 fi
 
-# 2. Same index content, different stanza order. Must NOT publish. Note that dpkg-scanpackages
-#    sorts its output, so this cannot arise from the real generator - the case pins the
-#    multiset property against a future generator that does not sort. Release is left
-#    untouched here for the same reason: with a sorting generator, a reorder never happens, so
-#    a reorder never moves Release's hash of Packages either.
+# 2. Same index content, different stanza order. Must NOT publish. build-index.sh sorts the
+#    entries, so this should not arise from it - the case pins the multiset property of the
+#    Packages comparison alone. Release is left untouched for that reason: a real reorder would
+#    move its hash of Packages too, and that does publish (case 8), so what prevents it is the
+#    sort, which test-build-index.sh covers.
 d=$(fixture)
 printf 'Package: alpha\nVersion: 0.9\n\nPackage: alpha\nVersion: 1.0\n' > "$d/Packages"
 check "Packages reordered, same content" false "$d"

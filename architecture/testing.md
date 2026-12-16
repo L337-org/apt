@@ -32,6 +32,9 @@ The stubs also record what each generator was given and every file under the dir
 in, so the suite pins that both see only the current directory's own `.deb` files and index
 files, never `testing/`, and that `--suite`/`--label` reach `apt-ftparchive` only together.
 
+`$ENTRIES` gives the `dpkg-scanpackages` stub other entries to print: the same ones in two orders,
+which must give the same `Packages`, and one with no `Filename`, which must be refused.
+
 Mutation-verified: removing the self-entry check, defeating hash verification, silencing the
 unrecognised-algorithm notice, and dropping the `chmod` each fail the suite.
 
