@@ -91,7 +91,8 @@ required status checks on `main`'s ruleset:
   publisher for six hours and, because `cancel-in-progress: false` keeps one pending run per
   group, silently **cancelled every run queued behind it** while reporting nothing, since a stall
   is not a failure. Four jobs run `apt-get install` on the runner, which is where that hang
-  happened. Every job is set to **15 minutes** against a normal runtime under 40 seconds: enough
+  happened, through `scripts/install-tools.sh`, which reads only Ubuntu's package lists: the runner also
+  lists Microsoft's server, and a refusal from it once failed the publish. Every job is set to **15 minutes** against a normal runtime under 40 seconds: enough
   headroom that it cannot fire on a slow-but-working run. Be careful about what that buys you: a
   job killed by `timeout-minutes` reports `conclusion: **cancelled**`, never `failure` and never
   `timed_out`, so **the timeout alone raises no workflow-failure notification** and is invisible to
