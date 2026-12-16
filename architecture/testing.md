@@ -67,6 +67,15 @@ command line, including its first run, when HEAD holds none of its index yet.
 Runs `check-aggregate-pins.sh` over fixture workflows, so the guard is shown to refuse as well as
 pass; the cases are in the script.  Run by the `action-pins` premerge job.
 
+### `scripts/test-install-tools.sh`
+
+Tests that `install-tools.sh` still installs a package while another package server is broken.  It adds
+a source that makes a plain `apt-get update` fail, confirms that it does, and then installs a package
+that was not there before.
+
+It changes `/etc/apt/sources.list.d` while it runs and leaves that package installed, so run it only on
+a GitHub runner or in a container.  The premerge job that rehearses a publish runs it.
+
 ### `scripts/test-check-dispatch-inputs.sh`
 
 Runs `check-dispatch-inputs.py` over fixture workflows and this repository's own, so the guard is

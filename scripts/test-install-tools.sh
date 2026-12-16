@@ -17,8 +17,13 @@ if sudo apt-get update >/dev/null 2>&1; then
   echo "FAILED: the broken source does not stop a plain apt-get update" >&2
   exit 1
 fi
-"$here/install-tools.sh" python3-yaml
-python3 -c 'import yaml'
+# One that is not there already, so that it has to be fetched.
+if command -v hello >/dev/null; then
+  echo "FAILED: hello is installed already, so installing it would prove nothing" >&2
+  exit 1
+fi
+"$here/install-tools.sh" hello
+hello >/dev/null
 echo "ok: a package is installed while another server is broken"
 
 if out="$("$here/install-tools.sh" 2>&1)" || [[ "$out" != usage:* ]]; then
