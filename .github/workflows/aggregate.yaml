@@ -7,7 +7,7 @@ name: Aggregate APT repo
 # root and pre-releases to testing/, each a flat repository with its own index.
 # Producing projects never push here; they just publish GitHub Releases with a
 # .deb asset, and may start this workflow once it is attached, with a token from
-# the apt-publish App that can start a workflow here but not push (README).
+# the publish-artefact App that can start a workflow here but not push (README).
 
 on:
   schedule:
@@ -34,7 +34,7 @@ jobs:
     # makes the hang reportable.
     timeout-minutes: 15
     # The signing keys are secrets of this environment, which only main may use.  A
-    # dispatch names its ref, and the apt-publish App's token, held by other
+    # dispatch names its ref, and the publish-artefact App's token, held by other
     # repositories, can dispatch this workflow at any branch or tag here; GitHub
     # enforces the environment's branch policy whatever that ref's copy of this file
     # says, so older or unreviewed code on another branch never gets the keys.

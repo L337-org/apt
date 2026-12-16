@@ -142,7 +142,7 @@ jobs:
       - name: That check refuses what it should
         run: scripts/test-check-aggregate-pins.sh
 
-      # Not a pin rule, but the same kind of guard: the apt-publish App's token can dispatch any
+      # Not a pin rule, but the same kind of guard: the publish-artefact App's token can dispatch any
       # workflow here with any inputs it declares, so none may declare any.  The check parses
       # each workflow, with the distribution's PyYAML as sync-debs.py's job installs it.
       - name: Install PyYAML

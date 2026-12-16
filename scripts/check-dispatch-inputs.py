@@ -61,7 +61,7 @@ def main(argv: list[str]) -> int:
         if config:
             print(
                 f"::error file={path}::{path} can be dispatched with configuration {config!r}, which can only be"
-                " inputs; the apt-publish App's token can dispatch any workflow here with any inputs it"
+                " inputs; the publish-artefact App's token can dispatch any workflow here with any inputs it"
                 " declares, so none may take any",
                 file=sys.stderr,
             )
