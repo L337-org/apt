@@ -33,9 +33,13 @@ cat > "$STUBS/dpkg-scanpackages" <<'STUB'
 #!/usr/bin/env bash
 # Records what it was given to scan - its arguments and every file under the directory, as
 # the real one would walk it - then prints enough of a Packages file to be hashed and
-# gzipped; the guard never parses it.
+# gzipped; the guard never parses it.  $ENTRIES names a file to print instead.
 { echo "args: $*"; find . -mindepth 1 | LC_ALL=C sort; } > "$LOG_DIR/scanned"
-printf 'Package: alpha\nVersion: 1.0\nFilename: ./alpha_1.0_all.deb\n'
+if [ -n "${ENTRIES:-}" ]; then
+    cat "$ENTRIES"
+else
+    printf 'Package: alpha\nVersion: 1.0\nFilename: ./alpha_1.0_all.deb\n\n'
+fi
 STUB
 
 # $MODE selects the malformation. Only the SHA256 section is emitted: the guard checks every
@@ -288,6 +292,36 @@ expect_output "  refused, saying they go together" '--suite and --label go toget
 run_build good "$d" --codename x
 expect_status "an unknown argument" 2
 expect_output "  refused, naming it" "unknown argument '--codename'"
+
+# 11. One version built for two architectures.  dpkg-scanpackages (read in dpkg-dev
+#     1.23.7ubuntu1.1) sorts by package and version and prints ties in directory order, each
+#     entry followed by a blank line, so both orders below are ones it can give.  Packages must
+#     come out the same for both, or its hash in Release moves and an unchanged repository is
+#     published.  0.10 before 0.9 is its own order, a string comparison, and must be kept.
+entry() {
+    printf 'Package: %s\nVersion: %s\nArchitecture: %s\nFilename: ./%s_%s_%s.deb\nDescription: x\n Version: not a field\n\n' \
+        "$1" "$2" "$3" "$1" "$2" "$3"
+}
+{ entry alpha 0.10 amd64; entry alpha 0.10 arm64; entry alpha 0.9 amd64; entry alpha 0.9 arm64
+  entry beta 0.1 all; } > "$TMP_ROOT/amd64-first"
+{ entry alpha 0.10 arm64; entry alpha 0.10 amd64; entry alpha 0.9 amd64; entry alpha 0.9 arm64
+  entry beta 0.1 all; } > "$TMP_ROOT/arm64-first"
+for order in amd64-first arm64-first; do
+    d=$(fixture)
+    ENTRIES="$TMP_ROOT/$order" run_build good "$d"
+    expect_status "two architectures, $order" 0
+    cmp -s "$TMP_ROOT/amd64-first" "$d/Packages" && ok=true || ok=false
+    expect_true "  Packages is in the one fixed order" "$ok"
+    [ "$ok" = true ] || sed 's/^/        /' "$d/Packages"
+done
+
+# 12. An entry that cannot be placed in the order.  Must refuse, not sort it by a blank.
+d=$(fixture)
+printf 'Package: alpha\nVersion: 1.0\n\n' > "$TMP_ROOT/no-filename"
+ENTRIES="$TMP_ROOT/no-filename" run_build good "$d"
+[ "$RUN_STATUS" -ne 0 ] && ok=true || ok=false
+expect_true "an entry with no Filename is refused" "$ok"
+expect_output "  error names the missing field" 'no Filename field in this Packages entry'
 
 echo
 if [ "$failures" -ne 0 ]; then

@@ -18,7 +18,10 @@ repository whose `Release` changes its `Label` or `Suite` until each user accept
 
 `dpkg-scanpackages --multiversion .` - the `--multiversion` flag matters because `repos.yaml`'s
 `keep_last_n` retains several `.deb`s per package; without it the index would advertise only the
-newest, leaving older ones present on disk but uninstallable. `gzip -9nc` (`-n` omits the
+newest, leaving older ones present on disk but uninstallable. Its entries are then sorted by
+package, version and filename, because `dpkg-scanpackages` sorts by the first two only: one version
+built for two architectures comes out in the order the filesystem lists the files, which can differ
+between runners, and the index would change with no package changing. `gzip -9nc` (`-n` omits the
 filename/mtime header) so `Packages.gz` is byte-identical across runs when `Packages` is, which
 matters to change detection. `apt-ftparchive release .` produces `Release`, which is **not**
 reproducible - it stamps a `Date:` field on every run - a fact `detect-changes.sh` has to work
@@ -55,7 +58,7 @@ the index directories as arguments (`. testing`).  Every rule below applies to e
 index files; an index file HEAD does not hold yet, as on the first run with `testing/`, counts as
 a change, since an empty `Packages` compares equal to a missing one. Plain
 `git status` doesn't work: `Release`'s `Date:` churns every run regardless of real change, and
-`Packages` stanza order can vary with directory traversal without the content differing. So it
+`Packages` is worth comparing by content rather than by order. So it
 excludes `Packages`/`Packages.gz`/`Release` from the general diff and compares the first two of
 those separately: `Packages` as an `LC_ALL=C`-sorted multiset of lines against the committed copy
 (locale collation is not a total order and can rank distinct lines as equal), and `Release`
@@ -77,13 +80,12 @@ volatile files so the tree is left clean.
 - the **hash columns are kept**, and that is a decision, not an oversight. `apt` verifies
   `Packages` against the hashes in `Release`, so a wrong hash there breaks `apt update` for every
   client and a fix for one must publish immediately - which it wouldn't, if only sizes were
-  compared. Keeping them is only safe because `dpkg-scanpackages` sorts its output (by package
-  name, then version string, in dpkg's own `dpkg-scanpackages.pl`), so `Packages` is byte-stable
-  for a given set of `.deb`s and its hash in `Release` cannot churn. **A generator that stopped
-  sorting would turn this comparison into an hourly push of an identical repo** - if `Packages`
-  generation is ever changed, re-check that property first. (The `Packages` multiset comparison
-  above is insurance against exactly that, and an older comment in `detect-changes.sh` wrongly
-  described the order as following directory traversal.)
+  compared. Keeping them is only safe because `build-index.sh` sorts the entries into one fixed
+  order, so `Packages` is byte-stable for a given set of `.deb`s and its hash in `Release` cannot
+  churn. **Without that sort this comparison publishes an identical repo** whenever the order
+  moves, as it did once `testing/` held a package for both amd64 and arm64; the `Packages` multiset
+  comparison above does not prevent it. If `Packages` generation is ever changed, re-check that
+  property first.
 
 Ignoring `Release` outright was the earlier behaviour and meant a change confined to `Release`
 could **never** publish. The self-entry fix above is the worked example: it alters `Release` and
