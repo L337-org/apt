@@ -1,19 +1,19 @@
-Package: send-to-influx
-Version: 6.2
+Package: johomu
+Version: 8.0.0
 Architecture: all
 Maintainer: Gavin Lucas
-Depends: debconf (>= 0.5), python3 (>= 3.10), python3 (<< 3.31)
+Depends: adduser, debconf (>= 0.5), python3 (>= 3.11), python3 (<< 3.31)
 Recommends: rsyslog, logrotate
 Suggests: mosquitto, mosquitto-clients
-Filename: ./send-to-influx_6.2_all.deb
-Size: 32620096
-MD5sum: ad169361f679ce1e8675bdf4fc829b95
-SHA1: cd795a0cd57227b2fd5e2eb494dc6b94d781b145
-SHA256: a2f2de2e445daa764f20fb7ca54d89c0fa27a23d7d94dd36a9cfd81c6e24db10
+Filename: ./johomu_8.0.0_all.deb
+Size: 23681100
+MD5sum: 8757ec0b00f6c0176d8e4403c9eab1e4
+SHA1: dc322acec3326aee76dfe79832ed6c8613a2e55f
+SHA256: dcdeca19b2adf137a322fc394f7ec4866db6b256213c41961bf278555aab7bac
 Section: utils
 Priority: optional
 Description: Collects data from smart home / energy devices and writes it to InfluxDB
- send-to-influx polls Hue, MyEnergi, Octopus, Open-Meteo, National Grid Carbon
+ johomu polls Hue, MyEnergi, Octopus, Open-Meteo, National Grid Carbon
  Intensity, Nuki smart locks (via MQTT) and Speedtest sources and writes the
  results to InfluxDB using the line protocol, for visualisation in Grafana.
  .
@@ -112,4 +112,21 @@ Description: Collects data from smart home / energy devices and writes it to Inf
  The Nuki source needs an MQTT broker on the local network - mosquitto (and
  mosquitto-clients, for verifying the setup) are suggested rather than
  depended on, since the broker may equally run on a different host.
+
+Package: send-to-influx
+Version: 8.0.0
+Architecture: all
+Maintainer: Gavin Lucas
+Depends: johomu (>= 8.0.0)
+Filename: ./send-to-influx_8.0.0_all.deb
+Size: 2248
+MD5sum: 9c426340bad18edb59967fa9fb4cf42c
+SHA1: 0012065f85f1a1ed18fd58ef859754ccc0fc2526
+SHA256: 0cf44418411fbd6576143200f9736af6882cae10dc313000b30028bc97ed5dcd
+Section: oldlibs
+Priority: optional
+Description: transitional package: send-to-influx is now johomu
+ This package moves an existing installation to johomu, which copies its
+ configuration, credentials and state.  It can be purged once johomu is
+ running; purging it removes what was installed under the old name.
 
