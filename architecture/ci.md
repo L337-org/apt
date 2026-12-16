@@ -10,15 +10,15 @@ One job per scheduled workflow, `needs` the real job, `if: always() && needs.<jo
 turn the `cancelled` conclusion a `timeout-minutes` kill produces into a `failure`, so an
 unattended hang notifies and shows up in a failed-run sweep instead of passing unseen.
 
-It is safe in these two workflows **because** both set `cancel-in-progress: false`: nothing
-cancels a run in progress, so for a run that started, the routes to `cancelled` are the timeout
-and someone pressing cancel, and both deserve a notification on a run nobody is watching.  A run
-still pending when another is queued is replaced before it starts and loses nothing, since the
-next run pulls every release, so any report of it as a failure is a false alarm.
-`premerge.yaml` deliberately has **no** equivalent - `cancel-in-progress: true` there means a
-superseded re-push cancels routinely, so the guard would fire on ordinary PR activity; a cancelled premerge run also blocks the merge in front
-of a human, which is the notification. Adding it there would need the ruleset updating too, since a
-new job name is not a required check.
+It is safe in these two workflows **because** both set `cancel-in-progress: false`: nothing cancels
+a run in progress, so for a run that started, the routes to `cancelled` are the timeout and someone
+pressing cancel, and both deserve a notification on a run nobody is watching.  A run still pending
+when another is queued is replaced before it starts and loses nothing, since the next run pulls
+every release, so any report of it as a failure is a false alarm. `premerge.yaml` deliberately has
+**no** equivalent - `cancel-in-progress: true` there means a superseded re-push cancels routinely,
+so the guard would fire on ordinary PR activity; a cancelled premerge run also blocks the merge in
+front of a human, which is the notification. Adding it there would need the ruleset updating too,
+since a new job name is not a required check.
 
 ### `.github/workflows/aggregate.yaml` - the publishing run
 
