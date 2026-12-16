@@ -198,16 +198,30 @@ jobs:
                 # false pass, which is worse than a false failure because nobody investigates it.
                 # --print-uris says exactly what apt would fetch, before anything is fetched.
                 #
-                # --reinstall here and below, because the main repository is installed first and
-                # its final release is newer than the pre-release testing still holds.  The
-                # package is then already installed, and apt would fetch nothing at all.
-                uris=$(apt-get install --reinstall --print-uris -y "$pkg" 2>/dev/null || true)
+                # --reinstall here and below, because once the final release in the main repository
+                # is newer than anything testing holds, the first pass has already installed it,
+                # and apt would fetch nothing at all.
+                plan_status=0
+                uris=$(apt-get install --reinstall --print-uris -y "$pkg" 2>/tmp/plan.err) || plan_status=$?
+                if [ "$plan_status" -ne 0 ]; then
+                  echo "::error::apt could not work out how to install $pkg from $name, and exited" \
+                       "$plan_status; its own output follows." >&2
+                  printf "%s\n" "$uris" >&2
+                  cat /tmp/plan.err >&2
+                  exit 1
+                fi
                 # Either repository counts: with both lines, a pre-release older than a final
                 # release, as an rc is once its release is out, resolves to the main one.
                 if ! printf %s "$uris" | grep -F "apt.l337.org" | grep -qF "/${pkg}_"; then
-                  echo "::error::$pkg would not be fetched from the channel - apt resolved it" \
-                       "somewhere else, so this run would not have exercised the channel." >&2
-                  printf %s "$uris" | grep -F "/${pkg}_" >&2 || echo "  (no URI for $pkg at all)" >&2
+                  if printf %s "$uris" | grep -F "/${pkg}_" >&2; then
+                    echo "::error::$pkg would not be fetched from the channel: apt would take it" \
+                         "from the address above, so this run would not have exercised the channel." >&2
+                  else
+                    echo "::error::apt would fetch nothing for $pkg, so this run would not have" \
+                         "exercised the channel; its own output follows." >&2
+                    printf "%s\n" "$uris" >&2
+                    cat /tmp/plan.err >&2
+                  fi
                   exit 1
                 fi
 
