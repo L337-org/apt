@@ -6,13 +6,15 @@ branch, via GitHub Pages with a custom domain): full releases at the root, and p
 
 ## Design: single-writer, pull-based aggregation
 
-`.github/workflows/aggregate.yaml` runs hourly (and on demand via *Run workflow*). Each run:
+`.github/workflows/aggregate.yaml` runs when a producing project's release starts it, hourly as a
+fallback, and on demand via *Run workflow*. Each run:
 
 1. Reads `repos.yaml` and, for each listed project, takes the newest `keep_last_n` full releases
    and the newest `keep_last_n_testing` releases marked pre-release that carry a `.deb` asset. Release assets on public repos are anonymously
-   downloadable, so **no cross-repo credentials exist anywhere in this design** - producing
-   projects never push here, and this workflow pushes only to its own `gh-pages` with its own
-   `GITHUB_TOKEN`.
+   downloadable, so **no credential that can write here exists outside this repository** -
+   producing projects never push here, and this workflow pushes only to its own `gh-pages` with
+   its own `GITHUB_TOKEN`.  The one credential they hold can start this workflow but not push
+   (below).
 2. Downloads missing `.deb`s, full releases to the root and pre-releases to `testing/`, prunes
    ones that fell out of their window, and copies in the static files from `templates/` (`CNAME`,
    `index.html`, `README.md`, the public keyrings).
@@ -33,12 +35,58 @@ own repository rather than here, since upgrading exercises that package's mainta
 A failed scheduled run of either workflow, or a failed run of the checks or the code review on a
 push to `main` or a pull request, is posted to Slack by `.github/workflows/report-failures.yaml`.
 
+## Starting a run from a release
+
+A producing project's release starts `aggregate.yaml` once its packages are attached, through the
+dispatch inputs of the shared `release-attach` action, whose README describes them.  Without it,
+a release waits for the hourly schedule, which GitHub runs late or skips under load.
+
+- **The credential is the `apt-publish` GitHub App.**  It must be installed on this repository
+  only, with the single repository permission *Actions: read and write*.  Its ID and private key
+  are the organisation secrets `APT_PUBLISH_APP_ID` and `APT_PUBLISH_PRIVATE_KEY`, which must be
+  shared only with the repositories that start this workflow.  `release-attach`'s README says
+  what token each release mints from them.
+- **What a leaked key can do.**  Push, no.  It can start, cancel or disable this repository's
+  workflows and delete their runs, so it can stop publishing.  It can also dispatch a workflow at
+  any branch or tag, with any inputs it declares, and re-run a past run.  Three rules keep those
+  from changing what is published:
+  - The signing keys, `APT_GPG_PRIVATE_KEY` and `CI_COMMIT_SIGNING_KEY`, must be secrets of the
+    `publish` environment, never of the repository, and that environment must allow only `main`.
+    `aggregate.yaml`'s job declares it, and GitHub enforces the branch policy whatever another
+    branch's copy of the workflow says.
+  - No workflow that can be dispatched may declare inputs; `scripts/check-dispatch-inputs.py`
+    fails the premerge checks if one does.  It sees only `main`'s workflows; one on another
+    branch could declare inputs, and gets no keys because of the environment, which is the
+    guard that holds for every ref.
+  - **Accepted limitation:** a re-run replays its original commit, and GitHub allows one for 30
+    days, so a leaked key can re-publish with any `main` of the last 30 days, built from the
+    releases that exist at the time.  Rotating the key ends it.
+- **Rotating the key**: in the App's settings, generate a new private key, replace the
+  `APT_PUBLISH_PRIVATE_KEY` secret's value with it, and delete the old key.
+- **Setting up the `publish` environment**, which nothing in this repository can create or
+  check:
+  1. In the repository's settings, create the environment `publish`, and under *Deployment
+     branches and tags* allow only the branch `main`.  An environment a workflow names that does
+     not exist is created on first use with no branch policy at all.
+  2. Add `APT_GPG_PRIVATE_KEY` and `CI_COMMIT_SIGNING_KEY` to it, each the base64 of the
+     exported secret key, as `aggregate.yaml` decodes them.
+  3. After a run has published from it, delete the repository-level copies: a repository
+     secret stays readable from any ref.
+  4. Verify: `gh api repos/L337-org/apt/environments/publish/deployment-branch-policies` lists
+     only `main`; `gh api repos/L337-org/apt/environments/publish/secrets` lists both keys; and
+     `gh api repos/L337-org/apt/actions/secrets` lists neither.
+- **If a release's start fails**, its packages are already attached: press *Run workflow* here,
+  or let the schedule pick it up.
+
 ## Onboarding a new project
 
 1. Make the project's release workflow attach its `.deb` to the GitHub Release.  A release marked
    pre-release goes to `testing/`, and any other to the main repository.
 2. Add one entry to `repos.yaml` here, once the project has published a `.deb`, either kind.
-3. Its packages appear within the hour (or press *Run workflow*): full releases at
+3. To have its releases start the aggregator, share the two `APT_PUBLISH_*` organisation secrets
+   with it and pass the dispatch inputs to `release-attach` in its release workflow.  Without
+   that, its releases wait for the hourly schedule.
+4. Its packages appear once a run has happened (or press *Run workflow*): full releases at
    `https://apt.l337.org/`, and pre-releases at `https://apt.l337.org/testing/`.
 
 Users need only one sources entry for every L337-org full release, and a second, below, for

@@ -142,6 +142,18 @@ jobs:
       - name: That check refuses what it should
         run: scripts/test-check-aggregate-pins.sh
 
+      # Not a pin rule, but the same kind of guard: the apt-publish App's token can dispatch any
+      # workflow here with any inputs it declares, so none may declare any.  The check parses
+      # each workflow, with the distribution's PyYAML as sync-debs.py's job installs it.
+      - name: Install PyYAML
+        run: sudo apt-get update && sudo apt-get install -y python3-yaml
+
+      - name: No workflow that can be dispatched takes inputs
+        run: scripts/check-dispatch-inputs.py
+
+      - name: That check refuses what it should
+        run: scripts/test-check-dispatch-inputs.sh
+
 
   change-detection:
     name: Change detection behaves

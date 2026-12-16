@@ -31,18 +31,23 @@ running its own repository infrastructure.
 ### Design: single-writer, pull-based aggregation
 
 The aggregator *pulls* `.deb` release assets from other repos rather than having them push here.
-Release assets on public repos are anonymously downloadable, so **no cross-repo credentials exist
-anywhere in this design** — producing projects never authenticate to this repo, and this repo
-pushes only to its own `gh-pages` with its own default `GITHUB_TOKEN`. Onboarding a new project is
-just: attach a `.deb` to its GitHub Release, then add one entry to `repos.yaml`.
+Release assets on public repos are anonymously downloadable, so **no credential that can write here
+exists outside this repository** — producing projects never push to this repo, and this repo
+pushes only to its own `gh-pages` with its own default `GITHUB_TOKEN`.  Their releases start
+`aggregate.yaml` with a token from the `apt-publish` GitHub App that can start a workflow here but
+not push.  The signing keys are secrets of the `publish` environment, which only `main` may use,
+and no workflow here that can be dispatched may take inputs (`scripts/check-dispatch-inputs.py`);
+the README's *Starting a run from a release* says why both matter and covers the App. Onboarding a
+new project: attach a `.deb` to its GitHub Release, add one entry to `repos.yaml`, and, if its
+releases are to start the aggregator, the README's third onboarding step.
 
 ### `repos.yaml`
 
 The only mutable config: a list of entries, one per producing project, each naming a `repo` and
 optionally setting `keep_last_n` and `keep_last_n_testing`, the windows for full releases and
 pre-releases (a default applies when one is omitted).
-Adding a project here (after it attaches a `.deb` to its own releases) is the entire onboarding
-step — no code change required.
+Adding a project here (after it attaches a `.deb` to its own releases) is the only onboarding step in
+this repository — no code change required.
 
 ## Keys
 
