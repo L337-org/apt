@@ -36,8 +36,7 @@ files, never `testing/`, and that `--suite`/`--label` reach `apt-ftparchive` onl
 which must give the same `Packages`, and one with no `Filename`, which must be refused.
 
 Mutation-verified: removing the self-entry check, defeating hash verification, silencing the
-unrecognised-algorithm notice, dropping the `chmod`, and dropping the sort or its filename key each
-fail the suite.
+unrecognised-algorithm notice, and dropping the `chmod` each fail the suite.
 
 ### `scripts/test-sync-debs.sh`
 

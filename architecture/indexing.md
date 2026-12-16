@@ -57,8 +57,7 @@ Decides whether there's anything worth committing, run after the indexes are reg
 the index directories as arguments (`. testing`).  Every rule below applies to each directory's
 index files; an index file HEAD does not hold yet, as on the first run with `testing/`, counts as
 a change, since an empty `Packages` compares equal to a missing one. Plain
-`git status` doesn't work: `Release`'s `Date:` churns every run regardless of real change, and
-`Packages` is worth comparing by content rather than by order. So it
+`git status` doesn't work: `Release`'s `Date:` churns every run regardless of real change. So it
 excludes `Packages`/`Packages.gz`/`Release` from the general diff and compares the first two of
 those separately: `Packages` as an `LC_ALL=C`-sorted multiset of lines against the committed copy
 (locale collation is not a total order and can rank distinct lines as equal), and `Release`
