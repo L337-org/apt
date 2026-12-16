@@ -14,7 +14,8 @@ It is safe in these two workflows **because** both set `cancel-in-progress: fals
 a run in progress, so for a run that started, the routes to `cancelled` are the timeout and someone
 pressing cancel, and both deserve a notification on a run nobody is watching.  A run still pending
 when another is queued is replaced before it starts and loses nothing, since the next run pulls
-every release, so any report of it as a failure is a false alarm. `premerge.yaml` deliberately has
+every release, so any report of it as a failure is a false alarm.  The Slack reporter does post one
+when a different trigger replaced it, such as a scheduled run replacing one a release started. `premerge.yaml` deliberately has
 **no** equivalent - `cancel-in-progress: true` there means a superseded re-push cancels routinely,
 so the guard would fire on ordinary PR activity; a cancelled premerge run also blocks the merge in
 front of a human, which is the notification. Adding it there would need the ruleset updating too,
