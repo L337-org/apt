@@ -152,6 +152,10 @@ fails there rather than being reasoned about. The final check is that the **inst
 equals the **advertised** candidate, which is what catches a channel serving something other
 than what its index claims.
 
+Every install is a `--reinstall`.  Once a final release is out it is newer than the pre-releases
+`testing/` still holds, so the second pass finds the package already installed from the first.  Without
+the option apt then downloads nothing, and the check fails over a repository that is fine.
+
 Three deliberate decisions, recorded so they are not re-litigated:
 
 - **It lives here, not in each producing project.** The channel is what is under test and this
