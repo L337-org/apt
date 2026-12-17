@@ -4,6 +4,9 @@ name: 'Report failures'
 # through the shared reporter at the version named here (architecture/ci.md).  It posts to the
 # channel named below through the bot token in SLACK_BOT_TOKEN.  GitHub reads
 # this trigger only from the default branch.
+#
+# workflow_dispatch is one of the events because a project's release starts the aggregator that
+# way, and nobody is watching it.  A failed run that somebody started by hand is posted too.
 on:
   workflow_run:
     workflows:
@@ -26,6 +29,6 @@ jobs:
     uses: L337-org/github-workflows/.github/workflows/slack-on-failure.yaml@v2
     with:
       channel: '#l337-org'
-      events: '["schedule", "push", "release", "pull_request"]'
+      events: '["schedule", "push", "release", "pull_request", "workflow_dispatch"]'
     secrets:
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}

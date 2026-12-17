@@ -14,7 +14,9 @@ It is safe in these two workflows **because** both set `cancel-in-progress: fals
 a run in progress, so for a run that started, the routes to `cancelled` are the timeout and someone
 pressing cancel, and both deserve a notification on a run nobody is watching.  A run still pending
 when another is queued is replaced before it starts and loses nothing, since the next run pulls
-every release, so any report of it as a failure is a false alarm. `premerge.yaml` deliberately has
+every release, so any report of it as a failure is a false alarm.  The Slack reporter does post one
+when a different trigger replaced it, such as a scheduled run replacing one a release started.
+`premerge.yaml` deliberately has
 **no** equivalent - `cancel-in-progress: true` there means a superseded re-push cancels routinely,
 so the guard would fire on ordinary PR activity; a cancelled premerge run also blocks the merge in
 front of a human, which is the notification. Adding it there would need the ruleset updating too,
@@ -60,7 +62,7 @@ consecutive hourly runs failed unnoticed during a GitHub incident. Rejected beca
 worth as much as its visibility, and the maintainer does not routinely watch **this** repo's issues,
 whereas GitHub's own workflow-failure notification does reach them - so filing one would be strictly
 less visible than the alert that already exists, while adding `issues: write` to a workflow that
-holds both signing keys. The louder channel is Slack: `report-failures.yaml` posts a failed scheduled
+holds both signing keys. The louder channel is Slack: `report-failures.yaml` posts a failed
 run, below, from a separate workflow that holds neither key.
 
 ### `.github/workflows/premerge.yaml` - the PR gate
@@ -90,7 +92,9 @@ required status checks on `main`'s ruleset:
   publisher for six hours and, because `cancel-in-progress: false` keeps one pending run per
   group, silently **cancelled every run queued behind it** while reporting nothing, since a stall
   is not a failure. Four jobs run `apt-get install` on the runner, which is where that hang
-  happened. Every job is set to **15 minutes** against a normal runtime under 40 seconds: enough
+  happened, through `scripts/install-tools.sh`. That reads only Ubuntu's package lists, because the
+  runner also lists Microsoft's server, and `apt-get update` fails if any server listed refuses it.
+  Every job is set to **15 minutes** against a normal runtime under 40 seconds: enough
   headroom that it cannot fire on a slow-but-working run. Be careful about what that buys you: a
   job killed by `timeout-minutes` reports `conclusion: **cancelled**`, never `failure` and never
   `timed_out`, so **the timeout alone raises no workflow-failure notification** and is invisible to
@@ -188,14 +192,17 @@ as advertising no packages.
 A watcher for the shared Slack reporter in `L337-org/github-workflows`, at its major-version
 tag.
 `workflow_run` starts it when a workflow in its `workflows:` list completes, and it asks the
-reporter for runs started by a schedule, a push, a release or a pull request, since a failing
-pull request run's page is easy to miss.  A run started by hand, or a review asked for by
-comment, is left out on purpose: whoever started it is watching.  **Accepted limitation:** a run
-a producing project's release starts is a dispatch too, so its failure is not posted, and GitHub
-notifies the App that started it, which is nobody.  The next scheduled run is posted if the
-failure persists, and the release workflow's own log links the run it started.  Which of those runs are
-posted, and what happens when a post fails, is in that repository's README; it is not
-restated here because it would drift.
+reporter for runs started by:
+
+- a schedule, a push or a release;
+- a pull request, since a failing run's page is easy to miss;
+- a dispatch, since that is how a producing project's release starts the aggregator, and GitHub
+  notifies only the App that started it, which is nobody.  A run started by hand is a dispatch too,
+  so its failure is posted although somebody is watching.
+
+A review asked for by comment is left out on purpose: whoever asked is watching.  What is posted for
+each, and what happens when a post fails, is in that repository's README; it is not restated here
+because it would drift.
 
 - **Adding a workflow.**  Give it a `name:` and add that name to `workflows:`, exactly as
   written, since GitHub matches on it.  The shared hygiene check enforces the list, so a rename

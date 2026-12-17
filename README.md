@@ -32,8 +32,9 @@ version apt actually installs is the version the index advertised, which is what
 channel serving something other than what it claims. Upgrade testing lives with each package's
 own repository rather than here, since upgrading exercises that package's maintainer scripts.
 
-A failed scheduled run of either workflow, or a failed run of the checks or the code review on a
-push to `main` or a pull request, is posted to Slack by `.github/workflows/report-failures.yaml`.
+A failed run of either workflow, whether a schedule, a release or a person started it, or a failed run
+of the checks or the code review on a push to `main` or a pull request, is posted to Slack by
+`.github/workflows/report-failures.yaml`.
 
 ## Starting a run from a release
 

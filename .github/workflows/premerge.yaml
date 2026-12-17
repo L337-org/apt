@@ -146,7 +146,7 @@ jobs:
       # workflow here with any inputs it declares, so none may declare any.  The check parses
       # each workflow, with the distribution's PyYAML as sync-debs.py's job installs it.
       - name: Install PyYAML
-        run: sudo apt-get update && sudo apt-get install -y python3-yaml
+        run: scripts/install-tools.sh python3-yaml
 
       - name: No workflow that can be dispatched takes inputs
         run: scripts/check-dispatch-inputs.py
@@ -235,7 +235,7 @@ jobs:
         # sync-debs.py parses repos.yaml, so the suite needs the same dependency the publishing
         # job installs. Nothing else: `gh` is stubbed and download URLs are file:// URLs, so the
         # tests need neither network nor credentials.
-        run: sudo apt-get update && sudo apt-get install -y python3-yaml
+        run: scripts/install-tools.sh python3-yaml
 
       - name: Test sync-debs.py against a stubbed GitHub API
         # The load-bearing case is multi-repo. The prune guard was global, which is
@@ -273,7 +273,10 @@ jobs:
         # dpkg-dev: dpkg-scanpackages. apt-utils: apt-ftparchive. python3-yaml:
         # sync-debs.py's config parsing. Named explicitly rather than relying on
         # whatever the ubuntu-latest image happens to preinstall.
-        run: sudo apt-get update && sudo apt-get install -y dpkg-dev apt-utils gnupg python3-yaml
+        run: main/scripts/install-tools.sh dpkg-dev apt-utils gnupg python3-yaml
+
+      - name: Tools install while another server is broken
+        run: main/scripts/test-install-tools.sh
 
       - name: Sync .deb files into a scratch directory
         run: |
