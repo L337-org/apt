@@ -43,8 +43,10 @@ dispatch inputs of the shared `release-attach` action, whose README describes th
 a release waits for the hourly schedule, which GitHub runs late or skips under load.
 
 - **The credential is the `publish-artefact` GitHub App.**  It must be installed only on
-  this repository and [L337-org/dnf](https://github.com/L337-org/dnf), which serves the RPM packages,
-  with the single repository permission *Actions: read and write*.  Its ID and private key are the
+  the package repositories: this one, [L337-org/dnf](https://github.com/L337-org/dnf), which serves
+  the RPM packages, and [L337-org/homebrew-tap](https://github.com/L337-org/homebrew-tap), which
+  serves the Homebrew formulae.  It must have the single repository permission *Actions: read and
+  write*.  Its ID and private key are the
   organisation secrets `PUBLISH_ARTEFACT_APP_ID` and `PUBLISH_ARTEFACT_PRIVATE_KEY`, which must be
   shared only with the repositories that start either one's workflow.  `release-attach`'s README says
   what token each release mints from them.
@@ -63,9 +65,9 @@ a release waits for the hourly schedule, which GitHub runs late or skips under l
   - **Accepted limitation:** a re-run replays its original commit, and GitHub allows one for 30
     days, so a leaked key can re-publish with any `main` of the last 30 days, built from the
     releases that exist at the time.  Rotating the key ends it.
-  - **Accepted limitation:** one App starts both package repositories, so a key leaked from a project
+  - **Accepted limitation:** one App starts every package repository, so a key leaked from a project
     that releases only RPMs can do all this here too.  An App for each would keep them apart, at the
-    cost of a second key to hold and rotate, and with these rules a leak can still only stop
+    cost of another key to hold and rotate, and with these rules a leak can still only stop
     publishing or repeat it.
 - **Rotating the key**: in the App's settings, generate a new private key, replace the
   `PUBLISH_ARTEFACT_PRIVATE_KEY` secret's value with it, and delete the old key.
