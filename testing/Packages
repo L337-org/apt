@@ -139,6 +139,42 @@ Description: structural, asserted, atomic edits to source code
  rather than textual, with declared cardinality and assertions, so that an
  edit either happens exactly as specified or does not happen at all.
 
+Package: quaffed
+Version: 0.1.2
+Architecture: amd64
+Maintainer: Gavin Lucas <Gavin@L337.org>
+Installed-Size: 5038
+Filename: ./quaffed_0.1.2_amd64.deb
+Size: 1678548
+MD5sum: df4a8c7d83de90c8b17909a36fc8107d
+SHA1: fd6172c6e259a2e547934d8bfcbc99e673f4c1e1
+SHA256: 68c3b5d43403e19d67dac94fd3e93dc9ab86443565b2eaa5051950b19b97ebb1
+Section: devel
+Priority: optional
+Homepage: https://github.com/L337-org/quaffed
+Description: structural, asserted, atomic edits to source code
+ quaff, the QUAntiFied File EDitor, makes mechanical code changes structural
+ rather than textual, with declared cardinality and assertions, so that an
+ edit either happens exactly as specified or does not happen at all.
+
+Package: quaffed
+Version: 0.1.2
+Architecture: arm64
+Maintainer: Gavin Lucas <Gavin@L337.org>
+Installed-Size: 4386
+Filename: ./quaffed_0.1.2_arm64.deb
+Size: 1456664
+MD5sum: 07dd4a71b5cc9e8ab38639c2594da99f
+SHA1: 3443126ad1486e656a3862d6b52838416a23a3c0
+SHA256: f4e271676adf6a0024cd7aec3df8ed729728526ed5415ac557b6ac9a056b3e08
+Section: devel
+Priority: optional
+Homepage: https://github.com/L337-org/quaffed
+Description: structural, asserted, atomic edits to source code
+ quaff, the QUAntiFied File EDitor, makes mechanical code changes structural
+ rather than textual, with declared cardinality and assertions, so that an
+ edit either happens exactly as specified or does not happen at all.
+
 Package: send-to-influx
 Version: 8.0.0~rc1
 Architecture: all
